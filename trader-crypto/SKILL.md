@@ -92,7 +92,23 @@ What changes for XAU/XAG:
 - Crypto has no time block by the user's choice. Gold keeps only the US
   data window; 14:00-18:00 is gold's most liquid time.
 
-## Notifications: a scheduled check through Chrome
+## Notifications without the computer: GitHub Actions + ntfy
+
+`watch.py` does the whole hourly check in Python (new setups only, plan,
+size, time and market rules) and pushes allowed entries to the phone through
+ntfy.sh. `.github/workflows/watch.yml` runs it every hour on GitHub's servers,
+so the user's computer can be off. Setup: a long random ntfy topic as the
+repository secret `NTFY_TOPIC`, the free ntfy app on the phone subscribed to
+that topic, optional repository variables `ACCOUNT_USDT` and `WATCH_SYMBOLS`.
+GitHub may start scheduled runs a few minutes late, and pauses schedules in a
+repository with no activity for 60 days (one click re-enables them).
+
+```bash
+python3 "$S/watch.py"                       # what it would send right now
+python3 "$S/watch.py" --notify ntfy --topic <topic>
+```
+
+## Notifications: a scheduled check through Chrome (alternative)
 
 When the user wants to be told about new entries, set up a scheduled task
 (hourly fits 1h candles) that needs the user's computer, because the

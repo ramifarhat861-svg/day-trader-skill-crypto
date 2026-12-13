@@ -425,3 +425,63 @@ class BrowserScan(unittest.TestCase):
         self.assertTrue(all(h["allowed_now"] for h in r["hits"] if h["asset_class"] == "crypto"))   # no block
         r = self.run_js({"freshOnly": False, "now": "2026-12-14T13:00:00Z", "cryptoBlocked": ["12:00-18:00"]})
         self.assertTrue(all(not h["allowed_now"] for h in r["hits"] if h["asset_class"] == "crypto"))
+
+
+class Watch(unittest.TestCase):
+    """watch.py: the cloud watcher behind the phone notifications."""
+
+    def setUp(self):
+        import watch as wt
+        self.wt = wt
+        self.syms = ["BTCUSDT", "ETHUSDT", "RENDERUSDT", "XAUUSDT"]
+
+    def utc(self, text):
+        return datetime.datetime.fromisoformat(text).replace(tzinfo=datetime.timezone.utc)
+
+    def test_same_hits_and_sizes_as_the_tools(self):
+        r = self.wt.watch(self.syms, CFG, now=self.utc("2026-12-14T09:00"), fresh_only=False)
+        self.assertEqual(sorted((h["symbol"], h["setup"], h["side"]) for h in r["hits"]),
+                         [("BTCUSDT", "breakout", "long"), ("ETHUSDT", "pullback", "short"),
+                          ("RENDERUSDT", "pullback", "long")])
+        for h in r["hits"]:
+            self.assertLessEqual(h["max_loss"], 10.0)
+            self.assertTrue(h["allowed_now"], h)
+
+    def test_fresh_only_drops_old_setups(self):
+        r = self.wt.watch(self.syms, CFG, now=self.utc("2026-12-14T09:00"))
+        self.assertNotIn("RENDERUSDT", [h["symbol"] for h in r["hits"]])
+
+    def test_gold_closed_and_message(self):
+        r = self.wt.watch(["XAUUSDT"], CFG, now=self.utc("2026-12-12T12:00"), fresh_only=False)
+        self.assertTrue(all(not h["allowed_now"] for h in r["hits"]))
+        self.assertEqual(self.wt.message(r), (None, None))
+        r = self.wt.watch(self.syms, CFG, now=self.utc("2026-12-14T09:00"), fresh_only=False)
+        title, body = self.wt.message(r)
+        self.assertTrue(title.startswith("Einstieg: "))
+        self.assertIn("Risiko 10 USDT", body)
+        self.assertIn("Keine Anlageberatung", body)
+
+    def test_ntfy_request_shape(self):
+        sent = {}
+
+        class Resp:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def fake(req, timeout=0):
+            sent["url"], sent["body"], sent["title"] = req.full_url, req.data.decode(), req.get_header("Title")
+            return Resp()
+
+        orig = self.wt.urllib.request.urlopen
+        self.wt.urllib.request.urlopen = fake
+        try:
+            self.assertEqual(self.wt.send_ntfy("abc-topic", "Einstieg: BTC LONG", "x"), 200)
+        finally:
+            self.wt.urllib.request.urlopen = orig
+        self.assertEqual(sent["url"], "https://ntfy.sh/abc-topic")
+        self.assertEqual(sent["title"], "Einstieg: BTC LONG")

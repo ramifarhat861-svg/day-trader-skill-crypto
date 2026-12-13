@@ -183,6 +183,13 @@ python3 $S/news.py XAU
 Copy `trader-crypto/config.example.json` to `trader/crypto/config.json` and
 set `account_usdt` first.
 
+**Entries on your phone, computer off.** `trader-crypto/watch.py` checks every
+hour for new setups that pass your rules and pushes them through
+[ntfy](https://ntfy.sh). `.github/workflows/watch.yml` runs it on GitHub's
+servers: set the repository secret `NTFY_TOPIC` to a long random name,
+subscribe to the same topic in the ntfy app, done. You place every trade
+yourself.
+
 ## The tools
 
 All standard-library Python. The data tools read public endpoints and are
@@ -274,9 +281,10 @@ trader-alerts/      SKILL.md, alerts.py, alerts.example.json
 trader-analyst/     SKILL.md, facts.py, metrics.example.json
 trader-pelosi/      SKILL.md, ptr.py
 trader-crypto/      SKILL.md, bitunix.py, scan.py, plan.py, replay.py, size.py, guard.py,
-                    ticket.py, journal.py, alerts.py, news.py, browser_scan.js,
+                    ticket.py, journal.py, alerts.py, news.py, watch.py, browser_scan.js,
                     config.example.json
 tests/              unittest suite + offline fixtures
+.github/workflows/  watch.yml: the hourly entry check on GitHub Actions
 ```
 
 MIT. Made by [Jake Schincariol](https://opusjake.ai).

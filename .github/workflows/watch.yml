@@ -1,0 +1,33 @@
+# Hourly entry check in GitHub's cloud: your computer can stay off.
+# Needs the repository secret NTFY_TOPIC (Settings > Secrets and variables > Actions).
+# Optional repository variables: ACCOUNT_USDT (default 1000), WATCH_SYMBOLS (comma list).
+name: Einstiege pruefen
+
+on:
+  schedule:
+    - cron: "3 * * * *"        # a few minutes after each hourly candle closes (UTC)
+  workflow_dispatch: {}         # "Run workflow" button for a test
+
+permissions:
+  contents: read
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Scan Bitunix and notify
+        working-directory: trader-crypto
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          ACCOUNT_USDT: ${{ vars.ACCOUNT_USDT || '1000' }}
+          WATCH_SYMBOLS: ${{ vars.WATCH_SYMBOLS || 'BTCUSDT,ETHUSDT,XAUUSDT,RENDERUSDT' }}
+        run: python3 watch.py --symbols "$WATCH_SYMBOLS" --notify ntfy
