@@ -13,6 +13,7 @@
 //   alts      established altcoins, scanned if Bitunix lists them (default MAJORS)
 //   topAlts   0             plus the N biggest other USDT perps by 24h volume (often pump coins)
 //   account   1000          USDT, to size each hit: 1% risk, leverage by liquidation (as size.py)
+//   cryptoBlocked []        Zurich time windows with no crypto entries, e.g. ["12:00-18:00"]
 //   interval  "1h"
 //   lookback  48
 //   minVol    20000000      crypto 24h volume floor (metals: 1000000)
@@ -26,7 +27,7 @@ async function traderScan(opts) {
   const METALS_SESSION = ["XAUUSDT", "XAGUSDT"];
   const METALS = METALS_SESSION.concat(["PAXGUSDT", "XAUTUSDT"]);
   const PROFILE = {
-    crypto: { minStop: 0.4, maxStop: 8, blocked: ["12:00-18:00"], minVol: opts.minVol || 20e6 },
+    crypto: { minStop: 0.4, maxStop: 8, blocked: opts.cryptoBlocked || [], minVol: opts.minVol || 20e6 },
     metals: { minStop: 0.15, maxStop: 3, blocked: ["14:15-15:15"], minVol: 1e6, hoursBeforeClose: 3 },
   };
   const MAJORS = ["SOLUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT", "BNBUSDT",

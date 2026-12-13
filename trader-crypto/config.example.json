@@ -1,5 +1,5 @@
 {
-  "_comment": "Copy to trader/crypto/config.json and set account_usdt. Defaults come from a review of 290 real Bitunix positions: 5 liquidations without a stop cost 70% of all losses, trades under 1h lost, 1h-7d won, 12-18h was the worst window, revenge entries after a loss lost. Gold and silver (XAUUSDT, XAGUSDT, PAXGUSDT, XAUTUSDT) use the metals profile: about 4x calmer than BTC, so tighter stops count, more leverage is allowed only because the liquidation rule still applies, entries stop before the weekend close, and the US data window (14:30 Zurich) is blocked.",
+  "_comment": "Copy to trader/crypto/config.json and set account_usdt. Defaults come from a review of 290 real Bitunix positions: 5 liquidations without a stop cost 70% of all losses, trades under 1h lost, 1h-7d won, 12-18h was the worst window (no time block for crypto by the user's choice; add \"blocked_hours\": [\"12:00-18:00\"] to bring it back), revenge entries after a loss lost. Gold and silver (XAUUSDT, XAGUSDT, PAXGUSDT, XAUTUSDT) use the metals profile: about 4x calmer than BTC, so tighter stops count, more leverage is allowed only because the liquidation rule still applies, entries stop before the weekend close, and the US data window (14:30 Zurich) is blocked.",
   "exchange": "bitunix",
   "account_usdt": 1000,
   "risk_per_trade_pct": 1.0,
@@ -21,9 +21,7 @@
   "max_stop_pct": 8.0,
   "taker_fee_pct": 0.06,
   "timezone": "Europe/Zurich",
-  "blocked_hours": [
-    "12:00-18:00"
-  ],
+  "blocked_hours": [],
   "default_interval": "15m",
   "default_horizon_hours": 24,
   "min_quote_vol_24h": 20000000,

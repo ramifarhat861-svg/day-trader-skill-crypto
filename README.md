@@ -152,7 +152,7 @@ stop-less, liquidated longs cost 70% of all losses:
 | stop for the day after losses in a row | 2 | tilt |
 | open positions / same direction | 1 / 1 | three longs at once |
 | minimum reward:risk, minimum stop distance | 2R, 0.4% | scalping noise |
-| no new entries (your timezone) | 12:00-18:00 | the worst window |
+| no new entries (your timezone) | off for crypto, 14:15-15:15 for gold | optional: 12:00-18:00 was the worst window |
 
 ```bash
 S=trader-crypto

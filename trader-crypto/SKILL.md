@@ -75,7 +75,7 @@ They get the `metals` profile in the config, laid over the shared rules:
 | min / max stop distance | 0.4% / 8% | 0.15% / 3% |
 | max leverage (the liquidation rule still applies) | 10x | 20x |
 | min 24h volume | 20M USDT | 1M USDT |
-| blocked hours (Zurich) | 12:00-18:00, the user's worst window | 14:15-15:15, US data at 14:30 |
+| blocked hours (Zurich) | none (user's choice) | 14:15-15:15, US data at 14:30 |
 | market hours | 24/7 | Sun 18:00 to Fri 17:00 New York, daily break 17:00-18:00 |
 
 What changes for XAU/XAG:
@@ -89,9 +89,8 @@ What changes for XAU/XAG:
   reads FXStreet as well and keeps dollar and macro headlines.
 - Same-direction stacking counts per asset class: a gold long and a BTC long
   are two different bets, two gold longs (XAU and PAXG) are one.
-- The user's afternoon block is a crypto habit; it does not apply to gold,
-  where 14:00-18:00 is the most liquid time. If the user wants it for gold
-  too, add `"blocked_hours": ["12:00-18:00"]` to `profiles.metals`.
+- Crypto has no time block by the user's choice. Gold keeps only the US
+  data window; 14:00-18:00 is gold's most liquid time.
 
 ## Notifications: a scheduled check through Chrome
 
@@ -141,7 +140,7 @@ the rules in plain words and let them change any:
 - 1 open position at a time, never 2 in the same direction
 - leverage at most 10x, isolated margin, liquidation at least 2x the stop distance away
 - reward:risk at least 2, stop at least 0.4% away (tighter is noise)
-- no new entries 12:00 to 18:00 in their timezone (`blocked_hours`, default Europe/Zurich)
+- no time block for crypto (the user's choice; `blocked_hours` can add windows, e.g. 12:00-18:00, their worst in the review)
 
 Never loosen a limit on your own. If the user wants to, say what that limit
 cost them before (from the journal) and change it only after they confirm.

@@ -182,6 +182,8 @@ class Guard(unittest.TestCase):
 
     def test_blocked_hours(self):
         r = gd.check(self.t, CFG, self.ps, [], [], self.at("2026-12-14 14:30"), 9e8)
+        self.assertFalse(any("Gesperrte Zeit" in b for b in r["blocks"]))       # crypto: no time block by default
+        r = gd.check(self.t, dict(CFG, blocked_hours=["12:00-18:00"]), self.ps, [], [], self.at("2026-12-14 14:30"), 9e8)
         self.assertTrue(any("Gesperrte Zeit" in b for b in r["blocks"]))
 
     def test_same_side_and_duplicate(self):
@@ -311,7 +313,7 @@ class Gold(unittest.TestCase):
         r = bx.rules_for(CFG, "XAUUSDT")
         self.assertEqual(r["min_stop_pct"], 0.15)
         self.assertEqual(r["blocked_hours"], ["14:15-15:15"])
-        self.assertEqual(bx.rules_for(CFG, "BTCUSDT")["blocked_hours"], ["12:00-18:00"])
+        self.assertEqual(bx.rules_for(CFG, "BTCUSDT")["blocked_hours"], [])
 
     def test_market_hours_new_york(self):
         self.assertFalse(bx.market_open("XAUUSDT", self.utc("2026-12-12T12:00")))   # Saturday
@@ -420,4 +422,6 @@ class BrowserScan(unittest.TestCase):
         r = self.run_js({"now": "2026-12-14T09:00:00Z"})
         self.assertNotIn("RENDERUSDT", [h["symbol"] for h in r["hits"]])   # pullback already there an hour ago
         r = self.run_js({"freshOnly": False, "now": "2026-12-14T13:00:00Z"})  # 14:00 Zurich
+        self.assertTrue(all(h["allowed_now"] for h in r["hits"] if h["asset_class"] == "crypto"))   # no block
+        r = self.run_js({"freshOnly": False, "now": "2026-12-14T13:00:00Z", "cryptoBlocked": ["12:00-18:00"]})
         self.assertTrue(all(not h["allowed_now"] for h in r["hits"] if h["asset_class"] == "crypto"))
