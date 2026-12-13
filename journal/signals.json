@@ -11,6 +11,48 @@
    "bar_t": 1797127200000,
    "interval": "1h",
    "sent_at": "2026-12-13T03:46+00:00",
+   "status": "stop",
+   "exit": 0.786627,
+   "r": -1.176,
+   "bars_held": 3
+  },
+  {
+   "id": "BTCUSDT|breakout|long|1797138000000",
+   "symbol": "BTCUSDT",
+   "setup": "breakout",
+   "side": "long",
+   "entry": 48410.9,
+   "stop": 47323.19,
+   "target": 50586.33,
+   "bar_t": 1797138000000,
+   "interval": "1h",
+   "sent_at": "2026-12-13T06:02+00:00",
+   "status": "open"
+  },
+  {
+   "id": "ETHUSDT|breakout|long|1797138000000",
+   "symbol": "ETHUSDT",
+   "setup": "breakout",
+   "side": "long",
+   "entry": 1487.1,
+   "stop": 1449.37,
+   "target": 1562.56,
+   "bar_t": 1797138000000,
+   "interval": "1h",
+   "sent_at": "2026-12-13T06:02+00:00",
+   "status": "open"
+  },
+  {
+   "id": "XRPUSDT|breakout|long|1797138000000",
+   "symbol": "XRPUSDT",
+   "setup": "breakout",
+   "side": "long",
+   "entry": 0.7903,
+   "stop": 0.772907,
+   "target": 0.825086,
+   "bar_t": 1797138000000,
+   "interval": "1h",
+   "sent_at": "2026-12-13T06:02+00:00",
    "status": "open"
   }
  ],
