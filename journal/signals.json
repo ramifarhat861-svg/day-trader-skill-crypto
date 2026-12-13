@@ -1,0 +1,18 @@
+{
+ "signals": [
+  {
+   "id": "XRPUSDT|pullback|short|1797127200000",
+   "symbol": "XRPUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 0.7813,
+   "stop": 0.786627,
+   "target": 0.770646,
+   "bar_t": 1797127200000,
+   "interval": "1h",
+   "sent_at": "2026-12-13T03:46+00:00",
+   "status": "open"
+  }
+ ],
+ "reviews": 0
+}
