@@ -67,6 +67,19 @@
    "interval": "1h",
    "sent_at": "2026-12-13T09:50+00:00",
    "status": "open"
+  },
+  {
+   "id": "ETHUSDT|pullback|long|1797156000000",
+   "symbol": "ETHUSDT",
+   "setup": "pullback",
+   "side": "long",
+   "entry": 1471.6,
+   "stop": 1459.98,
+   "target": 1494.83,
+   "bar_t": 1797156000000,
+   "interval": "1h",
+   "sent_at": "2026-12-13T11:21+00:00",
+   "status": "open"
   }
  ],
  "reviews": 0
