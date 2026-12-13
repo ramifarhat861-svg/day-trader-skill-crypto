@@ -378,3 +378,46 @@ class Gold(unittest.TestCase):
         p = pl.make_plan(bars, "long", cfg=CFG, symbol="XAUUSDT")
         r = rp.run(p, bars, 1000, 5)
         self.assertAlmostEqual(sum(r["monte_carlo_pct"].values()), 100.0, places=0)
+
+
+class BrowserScan(unittest.TestCase):
+    """browser_scan.js (for scheduled checks through Chrome) must agree with scan.py and size.py."""
+
+    def setUp(self):
+        import shutil as sh
+        self.node = sh.which("node")
+        if not self.node:
+            self.skipTest("node not installed")
+
+    def run_js(self, opts):
+        import subprocess
+        js = ("const zlib=require('zlib'),fs=require('fs');"
+              "const {traderScan}=require(%r);const F=%r;const bars={};"
+              "for(const s of ['BTCUSDT','ETHUSDT','RENDERUSDT','XAUUSDT'])"
+              "bars[s]=JSON.parse(zlib.gunzipSync(fs.readFileSync(F+'/kline-'+s+'-1h.json.gz'))).data;"
+              "const tickers=JSON.parse(fs.readFileSync(F+'/tickers.json')).data;"
+              "traderScan(Object.assign({bars,tickers},%s)).then(r=>console.log(JSON.stringify(r)));"
+              % (os.path.join(CRYPTO, "browser_scan.js"), OFF, json.dumps(opts)))
+        out = subprocess.run([self.node, "-e", js], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_same_setups_as_python(self):
+        r = self.run_js({"freshOnly": False, "now": "2026-12-14T09:00:00Z"})
+        js = sorted((h["symbol"], h["setup"], h["side"]) for h in r["hits"])
+        py, _ = sc.scan(["BTCUSDT", "ETHUSDT", "RENDERUSDT", "XAUUSDT"], "1h", 48)
+        self.assertEqual(js, sorted((h["symbol"], h["setup"], h["side"]) for h in py if h["setup"] != "stretched"))
+
+    def test_same_size_as_python(self):
+        r = self.run_js({"freshOnly": False, "now": "2026-12-14T09:00:00Z"})
+        for h in r["hits"]:
+            t = sz.size({"symbol": h["symbol"], "side": h["side"], "entry": h["entry"], "stop": h["stop"],
+                         "target": h["target"], "reward_risk": 2}, CFG, account=1000)
+            self.assertEqual((h["qty"], h["leverage"]), (t["qty"], t["leverage"]), h["symbol"])
+            self.assertAlmostEqual(h["max_loss_usdt"], t["max_loss_usdt"], places=1)
+
+    def test_fresh_only_and_time_rules(self):
+        r = self.run_js({"now": "2026-12-14T09:00:00Z"})
+        self.assertNotIn("RENDERUSDT", [h["symbol"] for h in r["hits"]])   # pullback already there an hour ago
+        r = self.run_js({"freshOnly": False, "now": "2026-12-14T13:00:00Z"})  # 14:00 Zurich
+        self.assertTrue(all(not h["allowed_now"] for h in r["hits"] if h["asset_class"] == "crypto"))

@@ -274,7 +274,8 @@ trader-alerts/      SKILL.md, alerts.py, alerts.example.json
 trader-analyst/     SKILL.md, facts.py, metrics.example.json
 trader-pelosi/      SKILL.md, ptr.py
 trader-crypto/      SKILL.md, bitunix.py, scan.py, plan.py, replay.py, size.py, guard.py,
-                    ticket.py, journal.py, alerts.py, news.py, config.example.json
+                    ticket.py, journal.py, alerts.py, news.py, browser_scan.js,
+                    config.example.json
 tests/              unittest suite + offline fixtures
 ```
 

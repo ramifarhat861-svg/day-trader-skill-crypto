@@ -60,6 +60,7 @@ python3 "$S/journal.py"                                # review closed positions
 python3 "$S/news.py" BTC ETH --hours 12                # headlines + macro / hack / delisting tags
 python3 "$S/news.py" XAU --hours 24                    # gold: + dollar, yields, Fed (FXStreet)
 python3 "$S/bitunix.py" ticker BTCUSDT                 # live price, 24h change and volume
+# browser_scan.js: the same scan + size in a Chrome tab, for scheduled notifications
 ```
 
 ## Gold and silver (XAU, XAG)
@@ -91,6 +92,28 @@ What changes for XAU/XAG:
 - The user's afternoon block is a crypto habit; it does not apply to gold,
   where 14:00-18:00 is the most liquid time. If the user wants it for gold
   too, add `"blocked_hours": ["12:00-18:00"]` to `profiles.metals`.
+
+## Notifications: a scheduled check through Chrome
+
+When the user wants to be told about new entries, set up a scheduled task
+(hourly fits 1h candles) that needs the user's computer, because the
+sandbox shell may not reach Bitunix. Each run:
+
+1. Opens a new Claude in Chrome tab at
+   `https://fapi.bitunix.com/api/v1/futures/market/tickers?symbols=BTCUSDT`.
+2. Loads `browser_scan.js` (this folder, or the raw file from the user's
+   GitHub repo pinned to a commit) with the javascript tool; it defines
+   `window.traderScan`.
+3. Runs `JSON.stringify(await window.traderScan({symbols: [...], account: <USDT>}))`.
+   It returns only setups that are new on the last closed candle, each with
+   entry, stop, 2R target, qty, leverage, liquidation estimate, max loss, and
+   `allowed_now` (the time rules: blocked hours, gold market hours, volume,
+   stop distance).
+4. Notifies only for `allowed_now` hits, one short line each. No hits: no
+   notification. It never opens the Bitunix trading page and never orders.
+
+A notification is a candidate, not a trade. The user then asks Claude to run
+the full flow (plan, replay, size, guard with their positions, ticket).
 
 ## Files in trader/crypto/
 
