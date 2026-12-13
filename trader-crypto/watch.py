@@ -35,6 +35,7 @@ import guard as gd
 import plan as pl
 import scan as sc
 import size as sz
+import track as tr
 
 DEFAULT_SYMBOLS = ["BTCUSDT", "ETHUSDT", "XAUUSDT", "RENDERUSDT"]
 MAJORS = ["SOLUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT", "BNBUSDT",
@@ -101,7 +102,8 @@ def watch(symbols, cfg, interval="1h", lookback=48, account=None, now=None, fres
                          "entry": p["entry"], "stop": p["stop"], "target": p["target"],
                          "qty": t["qty"], "leverage": t["leverage"], "liq_est": t["liq_price_est"],
                          "max_loss": t["max_loss_usdt"], "gain": t["gain_at_target_usdt"],
-                         "bar": p["last_bar"], "allowed_now": not blocks, "blocks": blocks})
+                         "bar": p["last_bar"], "bar_t": bars[-1]["t"], "interval": interval,
+                         "allowed_now": not blocks, "blocks": blocks})
     return {"checked_at": now_local.strftime("%Y-%m-%d %H:%M %Z"), "hits": hits, "errors": errors}
 
 
@@ -140,11 +142,16 @@ def main(argv=None):
     ap.add_argument("--notify", choices=["none", "ntfy"], default="none")
     ap.add_argument("--topic", default=os.environ.get("NTFY_TOPIC"))
     ap.add_argument("--all", action="store_true", help="also setups that were already there an hour ago")
+    ap.add_argument("--risk-pct", type=float, default=float(os.environ["RISK_PCT"]) if os.environ.get("RISK_PCT") else None,
+                    help="risk per trade in %% of the account (default config, env RISK_PCT)")
+    ap.add_argument("--track", action="store_true", help="record signals in journal/, settle them, review every 15")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     cfg = bx.load_config()
     if os.environ.get("ACCOUNT_USDT"):
         cfg["account_usdt"] = float(os.environ["ACCOUNT_USDT"])
+    if a.risk_pct:
+        cfg["risk_per_trade_pct"] = a.risk_pct
     syms = [bx.norm_symbol(s) for s in a.symbols.split(",")] if a.symbols else list(DEFAULT_SYMBOLS)
     if not a.no_majors:
         syms += [s for s in MAJORS if s not in syms]
@@ -161,15 +168,29 @@ def main(argv=None):
     if len(res["errors"]) == len(syms):
         print("Keine Daten von Bitunix erhalten.", file=sys.stderr)
         return 2
+    pushes = []
     title, body = message(res)
-    if title and a.notify == "ntfy":
+    if title:
+        pushes.append((title, body))
+    else:
+        print("Keine neuen erlaubten Einstiege.")
+    if a.track:
+        state = tr.load()
+        settled = tr.settle(state)
+        added = tr.record(state, res["hits"], datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="minutes"))
+        rv = tr.maybe_review(state)
+        tr.save(state)
+        print("Journal: %d neu, %d abgeschlossen, Auswertungen %d" % (added, settled, state["reviews"]))
+        if rv:
+            pushes.append(rv)
+            print("Auswertung geschrieben: %s" % rv[0])
+    if pushes and a.notify == "ntfy":
         if not a.topic:
             print("Kein NTFY_TOPIC gesetzt: nichts gesendet.", file=sys.stderr)
             return 2
-        send_ntfy(a.topic, title, body)
-        print("Push gesendet.")
-    elif not title:
-        print("Keine neuen erlaubten Einstiege: keine Nachricht.")
+        for t, b in pushes:
+            send_ntfy(a.topic, t, b)
+        print("%d Push gesendet." % len(pushes))
     return 0
 
 

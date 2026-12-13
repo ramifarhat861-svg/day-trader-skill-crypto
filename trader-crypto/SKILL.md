@@ -105,8 +105,19 @@ repository with no activity for 60 days (one click re-enables them).
 
 ```bash
 python3 "$S/watch.py"                       # what it would send right now
-python3 "$S/watch.py" --notify ntfy --topic <topic>
+python3 "$S/watch.py" --notify ntfy --topic <topic> --track
+python3 "$S/track.py" status                # signals open / settled, next review
+python3 "$S/backtest.py" --bars 2000        # the same rules on ~83 days of 1h candles
 ```
+
+Testing phase: `RISK_PCT` 0.5 (half the normal risk). With `--track` every
+pushed signal is written to `journal/signals.json` and settled on later
+candles (target, stop, or closed after 24 candles; fees included, in R).
+Every 15 settled signals `journal/review-<n>.md` is written and a summary
+is pushed: results by setup and coin and suggestions. Reviews never change
+the rules. When the user asks to apply a suggestion, check it first with
+`backtest.py` on a different period than the one it came from (`--split`),
+then change the config, and say what changed.
 
 ## Notifications: a scheduled check through Chrome (alternative)
 

@@ -188,7 +188,10 @@ hour for new setups that pass your rules and pushes them through
 [ntfy](https://ntfy.sh). `.github/workflows/watch.yml` runs it on GitHub's
 servers: set the repository secret `NTFY_TOPIC` to a long random name,
 subscribe to the same topic in the ntfy app, done. You place every trade
-yourself.
+yourself. Every signal is recorded in `journal/` and settled on later
+candles; every 15 settled signals a review with suggestions is pushed too.
+`.github/workflows/backtest.yml` runs `backtest.py` on past candles from the
+Actions tab.
 
 ## The tools
 
@@ -281,10 +284,12 @@ trader-alerts/      SKILL.md, alerts.py, alerts.example.json
 trader-analyst/     SKILL.md, facts.py, metrics.example.json
 trader-pelosi/      SKILL.md, ptr.py
 trader-crypto/      SKILL.md, bitunix.py, scan.py, plan.py, replay.py, size.py, guard.py,
-                    ticket.py, journal.py, alerts.py, news.py, watch.py, browser_scan.js,
+                    ticket.py, journal.py, alerts.py, news.py, watch.py, track.py,
+                    backtest.py, browser_scan.js,
                     config.example.json
 tests/              unittest suite + offline fixtures
-.github/workflows/  watch.yml: the hourly entry check on GitHub Actions
+.github/workflows/  watch.yml (hourly entry check), backtest.yml (on demand)
+journal/            signals and reviews written by the hourly check
 ```
 
 MIT. Made by [Jake Schincariol](https://opusjake.ai).

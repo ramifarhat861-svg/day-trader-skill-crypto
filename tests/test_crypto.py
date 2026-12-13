@@ -485,3 +485,73 @@ class Watch(unittest.TestCase):
             self.wt.urllib.request.urlopen = orig
         self.assertEqual(sent["url"], "https://ntfy.sh/abc-topic")
         self.assertEqual(sent["title"], "Einstieg: BTC LONG")
+
+
+class Track(unittest.TestCase):
+    """track.py: every signal is recorded, settled like the plan, reviewed every 15."""
+
+    def setUp(self):
+        import track as tr
+        self.tr = tr
+        self.dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def bar(self, h, l, c=None, t=0):
+        return {"t": t, "o": c or h, "h": h, "l": l, "c": c or (h + l) / 2, "v": 1}
+
+    def test_outcomes(self):
+        o = self.tr.outcome
+        self.assertEqual(o("long", 100, 98, 104, [self.bar(101, 99), self.bar(105, 100)], 24)[0], "target")
+        self.assertEqual(o("long", 100, 98, 104, [self.bar(105, 97)], 24)[0], "stop")        # both: stop
+        self.assertEqual(o("short", 100, 102, 96, [self.bar(101, 95)], 24)[0], "target")
+        t = o("long", 100, 98, 104, [self.bar(101, 99, 101)] * 3, 3)
+        self.assertEqual(t[0], "time")
+        self.assertAlmostEqual(t[2], 0.5 - 0.0006 * 2 * 100 / 2, places=3)
+        self.assertIsNone(o("long", 100, 98, 104, [self.bar(101, 99)], 24))                  # still open
+        self.assertLess(o("long", 100, 98, 104, [self.bar(105, 100)], 24)[2], 2.0)          # fees cost R
+
+    def test_record_dedupes_and_skips_blocked(self):
+        st = {"signals": [], "reviews": 0}
+        h = {"symbol": "BTCUSDT", "setup": "pullback", "side": "long", "entry": 100, "stop": 98, "target": 104,
+             "bar_t": 1, "allowed_now": True}
+        self.assertEqual(self.tr.record(st, [h, dict(h), dict(h, symbol="ETHUSDT", allowed_now=False)], "now"), 1)
+        self.assertEqual(self.tr.record(st, [h], "later"), 0)
+
+    def test_settle_and_review_every_15(self):
+        st = {"signals": [], "reviews": 0}
+        hits = [{"symbol": "BTCUSDT", "setup": "pullback", "side": "long" if i % 3 else "short", "entry": 100,
+                 "stop": 98 if i % 3 else 102, "target": 104 if i % 3 else 96, "bar_t": i, "allowed_now": True}
+                for i in range(16)]
+        self.tr.record(st, hits, "now")
+        fake = [self.bar(105, 99.5, t=100)]                     # longs hit target, shorts hit their stop
+        self.assertEqual(self.tr.settle(st, fetch=lambda s, iv: fake), 16)
+        rv = self.tr.maybe_review(st, base=self.dir)
+        self.assertIsNotNone(rv)
+        self.assertTrue(rv[0].startswith("Auswertung 1:"))
+        self.assertTrue(os.path.exists(os.path.join(self.dir, "review-1.md")))
+        self.assertIsNone(self.tr.maybe_review(st, base=self.dir))   # next one at 30
+        self.tr.save(st, self.dir)
+        self.assertEqual(self.tr.load(self.dir)["reviews"], 1)
+
+    def test_suggestions_flag_losers(self):
+        sig = [{"setup": "pullback", "side": "long", "symbol": "RENDERUSDT", "status": "stop", "r": -1.05}] * 6 + \
+              [{"setup": "breakout", "side": "long", "symbol": "BTCUSDT", "status": "target", "r": 1.9}] * 6
+        text = " ".join(self.tr.suggestions(sig))
+        self.assertIn("RENDERUSDT", text)
+        self.assertIn("Abschalten", text)
+        self.assertIn("beibehalten", text)
+
+
+class Backtest(unittest.TestCase):
+    def test_runs_walk_forward_on_fixtures(self):
+        import backtest as bt
+        sig, errors = bt.run(["BTCUSDT", "XAUUSDT"], CFG, bars_n=1000)
+        self.assertFalse(errors)
+        self.assertGreater(len(sig), 10)
+        self.assertTrue(all(s["status"] in ("target", "stop", "time") for s in sig))
+        self.assertLessEqual(len(bt.one_at_a_time(sig, 3600000)), len(sig))
+        text = bt.report(sig, "1h", 0.5)
+        self.assertIn("Eine Position gleichzeitig", text)
+        self.assertEqual(bt.max_drawdown([1, -1, -1, 2, -3]), -3.0)

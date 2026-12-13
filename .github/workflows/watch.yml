@@ -1,6 +1,8 @@
 # Hourly entry check in GitHub's cloud: your computer can stay off.
 # Needs the repository secret NTFY_TOPIC (Settings > Secrets and variables > Actions).
-# Optional repository variables: ACCOUNT_USDT (default 1000), WATCH_SYMBOLS (comma list).
+# Optional repository variables: ACCOUNT_USDT (default 1000), RISK_PCT (default 0.5),
+# WATCH_SYMBOLS (comma list). Every signal goes into journal/, settles there, and
+# every 15 settled signals a review is pushed to the phone.
 name: Einstiege pruefen
 
 on:
@@ -9,7 +11,7 @@ on:
   workflow_dispatch: {}         # "Run workflow" button for a test
 
 permissions:
-  contents: read
+  contents: write               # to save journal/ back to the repository
 
 concurrency:
   group: watch
@@ -24,10 +26,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Scan Bitunix and notify
+      - name: Scan Bitunix, notify, track
         working-directory: trader-crypto
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           ACCOUNT_USDT: ${{ vars.ACCOUNT_USDT || '1000' }}
+          RISK_PCT: ${{ vars.RISK_PCT || '0.5' }}
           WATCH_SYMBOLS: ${{ vars.WATCH_SYMBOLS || 'BTCUSDT,ETHUSDT,XAUUSDT,RENDERUSDT' }}
-        run: python3 watch.py --symbols "$WATCH_SYMBOLS" --notify ntfy
+        run: python3 watch.py --symbols "$WATCH_SYMBOLS" --notify ntfy --track
+      - name: Save journal
+        run: |
+          if [ -n "$(git status --porcelain journal)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add journal
+            git commit -m "journal: $(date -u +%Y-%m-%dT%H:%MZ)"
+            git pull --rebase --quiet && git push --quiet
+          fi

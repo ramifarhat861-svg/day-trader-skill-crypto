@@ -1,0 +1,39 @@
+# Backtest the watcher's rules on past Bitunix candles. Run it from the Actions
+# tab ("Run workflow"); the report shows on the run's summary page.
+name: Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      bars:
+        description: "1h candles per market (2000 = about 83 days)"
+        default: "2000"
+      symbols:
+        description: "comma list, empty = the watch list"
+        default: ""
+      risk_pct:
+        description: "risk per trade in %"
+        default: "0.5"
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Backtest
+        working-directory: trader-crypto
+        env:
+          BARS: ${{ inputs.bars }}
+          SYMBOLS: ${{ inputs.symbols }}
+          RISK: ${{ inputs.risk_pct }}
+        run: |
+          ARGS="--bars $BARS --risk-pct $RISK --md $GITHUB_STEP_SUMMARY"
+          if [ -n "$SYMBOLS" ]; then ARGS="$ARGS --symbols $SYMBOLS"; fi
+          python3 backtest.py $ARGS
