@@ -45,6 +45,7 @@ def in_window(now, window):
 
 def check(t, cfg, positions, open_pos, log, now, quote_vol=None):
     blocks, warns = [], []
+    cfg = bx.rules_for(cfg, t["symbol"])
     acct = float(cfg["account_usdt"])
     tz = now.tzinfo
     side, sym = t["side"], t["symbol"]
@@ -83,7 +84,22 @@ def check(t, cfg, positions, open_pos, log, now, quote_vol=None):
     # the clock
     for w in cfg.get("blocked_hours", []):
         if in_window(now, w):
-            blocks.append("Gesperrte Zeit %s (%s). Dein schlechtestes Zeitfenster." % (w, cfg.get("timezone")))
+            why = "US-Wirtschaftsdaten (14:30)" if cfg["asset_class"] == "metals" else "dein schlechtestes Zeitfenster"
+            blocks.append("Gesperrte Zeit %s (%s): %s." % (w, cfg.get("timezone"), why))
+
+    # gold and silver: the real market's hours
+    if t["symbol"] in bx.METALS_SESSION:
+        if not bx.market_open(t["symbol"], now):
+            blocks.append("Goldmarkt geschlossen (Wochenende oder Tagespause): Bitunix-Preise sind jetzt dünn, beim Öffnen droht ein Gap.")
+        else:
+            left = (bx.next_close(t["symbol"], now) - now).total_seconds() / 3600
+            nb = cfg.get("no_entries_hours_before_close", 0)
+            if nb and left < nb:
+                blocks.append("Nur noch %.1fh bis zum Wochenend-Schluss (Fr 17:00 New York). Keine neuen Gold-Trades mehr." % left)
+            elif not cfg.get("allow_weekend_hold", False):
+                hz = (t.get("plan") or {}).get("horizon_hours")
+                if hz and hz > left:
+                    warns.append("Dein Horizont (%dh) reicht über den Wochenend-Schluss in %.1fh: vorher schliessen." % (hz, left))
 
     # the day and the week
     day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -125,14 +141,14 @@ def check(t, cfg, positions, open_pos, log, now, quote_vol=None):
     # open positions
     if len(open_pos) >= cfg.get("max_open_positions", 99):
         blocks.append("Schon %d offene Position(en) (max %d)." % (len(open_pos), cfg["max_open_positions"]))
-    same = [o for o in open_pos if o.get("side") == side]
+    same = [o for o in open_pos if o.get("side") == side and bx.asset_class(o.get("symbol", "")) == cfg["asset_class"]]
     if len(same) >= cfg.get("max_same_side_positions", 99):
-        blocks.append("Schon %d %s offen. Mehrere gleiche Richtung = eine grosse Wette." % (len(same), side))
+        blocks.append("Schon %d %s offen (%s). Mehrere gleiche Richtung = eine grosse Wette." % (len(same), side, cfg["asset_class"]))
     if any(o.get("symbol") == sym for o in open_pos):
         blocks.append("%s ist schon offen. Nicht nachkaufen." % sym)
 
     return {"verdict": "BLOCK" if blocks else "PASS", "blocks": blocks, "warnings": warns,
-            "symbol": sym, "side": side, "checked_at": now.strftime("%Y-%m-%d %H:%M %Z"),
+            "symbol": sym, "side": side, "asset_class": cfg["asset_class"], "checked_at": now.strftime("%Y-%m-%d %H:%M %Z"),
             "fingerprint": fingerprint(t)}
 
 

@@ -46,6 +46,7 @@ def floor_to(x, d):
 
 
 def size(plan, cfg, account=None):
+    cfg = bx.rules_for(cfg, plan["symbol"])
     acct = float(account or cfg["account_usdt"])
     if acct <= 0:
         raise SizeError("account_usdt must be above 0")
@@ -94,7 +95,7 @@ def size(plan, cfg, account=None):
         "max_loss_usdt": round(loss_at_stop, 2), "gain_at_target_usdt": round(gain_at_target, 2),
         "risk_pct_of_account": round(loss_at_stop / acct * 100, 2),
         "reward_risk": plan.get("reward_risk"), "account_usdt": acct,
-        "max_leverage_by_liq": lev_liq, "notes": notes, "plan": plan}
+        "max_leverage_by_liq": lev_liq, "asset_class": cfg["asset_class"], "notes": notes, "plan": plan}
 
 
 def show(t):

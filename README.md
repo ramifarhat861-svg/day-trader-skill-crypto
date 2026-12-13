@@ -1,6 +1,6 @@
 # The Day Trader skill
 
-12 Claude skills for day trading stocks and Bitunix crypto futures: scan thousands of charts, track breaking news, time every entry and exit, and replay every outcome before you risk a dollar.
+12 Claude skills for day trading stocks, crypto and gold: scan thousands of charts, track breaking news, time every entry and exit, and replay every outcome before you risk a dollar.
 
 > **This fork** adds `/trader-crypto`, a coach for Bitunix crypto futures
 > (long, short, leverage), on top of Jake Schincariol's
@@ -83,7 +83,7 @@ or in the `SEC_USER_AGENT` environment variable.
 | `/trader-alerts` | Price Alerts | Rings when a price, a stop or the opening bell hits. |
 | `/trader-analyst` | Earnings Analyst | Reads earnings reports and sums up what changed. |
 | `/trader-pelosi` | Pelosi Tracker | Reads Congress's stock-trade disclosures the minute they are filed. |
-| `/trader-crypto` | Crypto Futures Coach | Bitunix perpetuals, long and short: plans the stop first, sizes by the liquidation price, guards against revenge trades and stacked positions, and reviews your closed trades for your costliest habits. |
+| `/trader-crypto` | Crypto and Gold Coach | Bitunix perpetuals (crypto, XAU, XAG), long and short: plans the stop first, sizes by the liquidation price, guards against revenge trades and stacked positions, and reviews your closed trades for your costliest habits. |
 
 ## How to use it
 
@@ -132,7 +132,7 @@ An example, the trade in the reel: Tesla, Monday October 19 2026, real data.
 9. **`/trader-alerts`** rings on the stop, the target and at 3:55 PM to
    flatten whatever is still open.
 
-## Crypto: Bitunix futures
+## Crypto and gold: Bitunix futures
 
 The stock skills above are built for the New York session and block crypto,
 leverage and short sales on purpose. `/trader-crypto` is the other half: USDT
@@ -165,6 +165,19 @@ python3 $S/ticket.py show                           # what to type into Bitunix
 python3 $S/journal.py                               # your closed trades, costliest habits first
 python3 $S/alerts.py add --from-ticket              # stop, target, liquidation warning
 python3 $S/news.py BTC ETH                          # headlines, macro and hack tags
+```
+
+Gold and silver (`XAUUSDT`, `XAGUSDT`, `PAXGUSDT`, `XAUTUSDT`) get their own
+profile: tighter stops (gold moves about a quarter as much as BTC), no
+entries while the real metals market is closed (Bitunix's weekend candles are
+flat and thin, and Monday can gap), none in the 3 hours before the Friday
+close, the 14:30 Zurich US-data window blocked, and gold news from FXStreet
+(dollar, yields, Fed).
+
+```bash
+python3 $S/scan.py --asset metals
+python3 $S/plan.py XAUUSDT --side short --stop atr --write
+python3 $S/news.py XAU
 ```
 
 Copy `trader-crypto/config.example.json` to `trader/crypto/config.json` and

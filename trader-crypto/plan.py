@@ -5,6 +5,7 @@
   python3 plan.py BTCUSDT --side short --stop atr --atr-mult 1.5
   python3 plan.py RENDERUSDT --side long --entry 1.10 --stop 1.04 --target 3R
   python3 plan.py ETHUSDT --side long --stop 2.5% --write    # -> trader/crypto/plan.json
+  python3 plan.py XAUUSDT --side short --stop atr            # gold: metals profile, session candles only
 
 Stops:
   swing  (default) the lowest low (long) / highest high (short) of the last
@@ -34,7 +35,7 @@ def price_decimals(px):
 
 def make_plan(bars, side, entry=None, stop="swing", target=None, cfg=None, swing_bars=10,
               atr_mult=1.5, symbol="?", interval="15m", horizon_h=None):
-    cfg = cfg or bx.load_config()
+    cfg = bx.rules_for(cfg or bx.load_config(), symbol)
     if side not in ("long", "short"):
         raise PlanError("side must be long or short")
     if not cfg.get("allow_%s" % side, True):
@@ -88,11 +89,17 @@ def make_plan(bars, side, entry=None, stop="swing", target=None, cfg=None, swing
                         % (stop_pct, cfg["max_stop_pct"]))
     if r_mult < cfg.get("min_reward_risk", 0):
         warnings.append("Chance-Risiko %.2f unter deinem Minimum %.2f." % (r_mult, cfg["min_reward_risk"]))
+    horizon = horizon_h or cfg.get("default_horizon_hours", 24)
+    if symbol in bx.METALS_SESSION and not cfg.get("allow_weekend_hold", False):
+        now = datetime.datetime.now(datetime.timezone.utc)
+        left = (bx.next_close(symbol, now) - now).total_seconds() / 3600
+        if left < horizon:
+            warnings.append("Goldmarkt schliesst in %.1fh (Fr 17:00 New York): Trade bis dahin schliessen, sonst Wochenend-Gap." % left)
     return {
         "symbol": symbol, "side": side, "entry": round(entry, 8), "stop": round(stop_px, 8),
         "target": round(target_px, 8), "risk_per_unit": round(risk, 8), "stop_pct": round(stop_pct, 3),
         "reward_risk": round(r_mult, 2), "atr14": round(a, 8), "stop_rule": how,
-        "interval": interval, "horizon_hours": horizon_h or cfg.get("default_horizon_hours", 24),
+        "interval": interval, "horizon_hours": horizon, "asset_class": cfg["asset_class"],
         "last_bar": bx.iso_ms(bars[-1]["t"]) + " UTC",
         "made_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "warnings": warnings}
@@ -123,11 +130,11 @@ def main(argv=None):
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
-    cfg = bx.load_config()
     sym = bx.norm_symbol(a.symbol)
-    iv = a.interval or cfg.get("default_interval", "15m")
+    cfg = bx.load_config()
+    iv = a.interval or bx.rules_for(cfg, sym).get("default_interval", "15m")
     try:
-        bars = bx.klines(sym, iv, 120)
+        bars = bx.session_bars(sym, bx.klines(sym, iv, 200))[-120:]
         p = make_plan(bars, a.side, a.entry, a.stop, a.target, cfg, a.swing_bars, a.atr_mult, sym, iv, a.horizon)
     except (bx.DataError, PlanError, ValueError) as e:
         print("Fehler: %s" % e, file=sys.stderr)

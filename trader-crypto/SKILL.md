@@ -1,23 +1,23 @@
 ---
 name: trader-crypto
 description: >-
-  Crypto Futures Coach for Bitunix USDT perpetuals (long, short, leverage,
-  24/7). Scans Bitunix for setups, plans each trade with a stop and 2R target
-  before entry, replays it 10,000 times on the coin's own candles, sizes so a
-  stop costs 1% of the account with leverage that keeps liquidation 2x past
-  the stop, and runs a risk guard against no stop, revenge trades, losing
-  streaks, stacked same-side positions, blocked hours and loss limits. Reviews
-  closed Bitunix positions and ranks the costliest habits; alerts and crypto
-  news. Prints a ticket for the Bitunix app; never places orders. Use for
-  crypto, Bitcoin, altcoins, perpetuals, Bitunix, leverage, liquidation, long
-  or short, "plan my trade", "wie viel Hebel", "warum verliere ich", "trading
-  journal". For US stocks use the other trader-* skills.
+  Crypto and Gold Futures Coach for Bitunix USDT perpetuals: Bitcoin and
+  altcoins plus gold and silver (XAUUSDT, XAGUSDT, PAXG, XAUT), long, short,
+  with leverage. Scans for setups, plans each trade with a stop and 2R target
+  before entry, replays it 10,000 times, sizes so a stop costs 1% of the
+  account with leverage that keeps liquidation 2x past the stop, and runs a
+  risk guard: no stop, revenge trades, losing streaks, stacked positions,
+  blocked hours, loss limits, and for gold the weekend close, the Monday gap
+  and US data releases. Reviews closed Bitunix positions; alerts; crypto and
+  gold news. Prints a ticket for the Bitunix app; never places orders. Use
+  for crypto, Bitcoin, gold, XAU, silver, Bitunix, leverage, liquidation,
+  "plan my trade", "wie viel Hebel", "warum verliere ich", "trading journal".
 argument-hint: "[scan | plan SYMBOL long|short | review | alerts | news]"
 ---
 
 # trader-crypto
 
-The crypto side of the pack. The stock skills (trader-scanner, trader-entry,
+The crypto and gold side of the pack. The stock skills (trader-scanner, trader-entry,
 trader-risk, ...) are built for the New York session and Alpaca and block
 crypto, leverage and shorts on purpose. This skill is built for Bitunix
 perpetual futures, where all three are normal and where most losses come from
@@ -47,7 +47,8 @@ review: weekly, and whenever the user asks why they lose
 
 ```bash
 S="${CLAUDE_SKILL_DIR}"
-python3 "$S/scan.py"                                   # top 30 Bitunix perps by volume, 1h candles
+python3 "$S/scan.py"                                   # top 30 Bitunix perps by volume + gold/silver
+python3 "$S/scan.py" --asset metals                    # gold and silver only
 python3 "$S/plan.py" BTCUSDT --side long --write       # swing stop, 2R target -> plan.json
 python3 "$S/replay.py" --write                         # 10,000 replays + every past start
 python3 "$S/size.py" --write                           # qty, leverage, margin, liquidation -> ticket.json
@@ -57,8 +58,39 @@ python3 "$S/ticket.py" placed                          # the user placed it: log
 python3 "$S/alerts.py" add --from-ticket               # stop, target, liquidation warning
 python3 "$S/journal.py"                                # review closed positions, costliest habits first
 python3 "$S/news.py" BTC ETH --hours 12                # headlines + macro / hack / delisting tags
+python3 "$S/news.py" XAU --hours 24                    # gold: + dollar, yields, Fed (FXStreet)
 python3 "$S/bitunix.py" ticker BTCUSDT                 # live price, 24h change and volume
 ```
+
+## Gold and silver (XAU, XAG)
+
+Bitunix lists `XAUUSDT` and `XAGUSDT` (they follow the real metals market)
+and the gold tokens `PAXGUSDT` and `XAUTUSDT` (gold's price, but 24/7).
+They get the `metals` profile in the config, laid over the shared rules:
+
+| | crypto | metals |
+| --- | --- | --- |
+| typical hourly range | BTC about 1.5% | gold about 0.4% |
+| min / max stop distance | 0.4% / 8% | 0.15% / 3% |
+| max leverage (the liquidation rule still applies) | 10x | 20x |
+| min 24h volume | 20M USDT | 1M USDT |
+| blocked hours (Zurich) | 12:00-18:00, the user's worst window | 14:15-15:15, US data at 14:30 |
+| market hours | 24/7 | Sun 18:00 to Fri 17:00 New York, daily break 17:00-18:00 |
+
+What changes for XAU/XAG:
+- No entries while the real market is closed. Bitunix still prints weekend
+  candles, but they are flat and thin; Monday's open can gap past any stop.
+- No new entries in the last 3 hours before the Friday close, and a warning
+  when the plan's horizon runs into the weekend: close before it.
+- The planner and the Time Machine use only open-market candles, so the
+  weekend does not make gold look calmer than it is.
+- Gold moves with the US dollar, real yields and the Fed. `news.py XAU`
+  reads FXStreet as well and keeps dollar and macro headlines.
+- Same-direction stacking counts per asset class: a gold long and a BTC long
+  are two different bets, two gold longs (XAU and PAXG) are one.
+- The user's afternoon block is a crypto habit; it does not apply to gold,
+  where 14:00-18:00 is the most liquid time. If the user wants it for gold
+  too, add `"blocked_hours": ["12:00-18:00"]` to `profiles.metals`.
 
 ## Files in trader/crypto/
 

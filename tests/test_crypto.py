@@ -283,7 +283,98 @@ class News(unittest.TestCase):
         self.assertIn("Exchange hack drains hot wallet", titles)        # risk tag, any coin
         self.assertNotIn("NFT art sale breaks record", titles)
         self.assertNotIn("Old story about Ether", titles)                # older than 12h
+        self.assertNotIn("Gold heads for weekly loss amid hawkish Fed outlook", titles)  # FX feed: metals only
+
+    def test_gold_news_reads_the_fx_feed(self):
+        now = datetime.datetime(2026, 12, 13, 8, 0, tzinfo=datetime.timezone.utc)
+        out, _ = nw.collect(["XAU"], 12, now)
+        titles = [i["title"] for i in out]
+        self.assertIn("Gold heads for weekly loss amid hawkish Fed outlook", titles)
+        self.assertIn("US Dollar rally takes a breather", titles)       # the dollar moves gold
+        self.assertNotIn("Euro eyes seventh weekly loss", titles)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Gold(unittest.TestCase):
+    """XAU/XAG: the metals profile, the real market's hours, the weekend gap."""
+
+    def utc(self, text):
+        return datetime.datetime.fromisoformat(text).replace(tzinfo=datetime.timezone.utc)
+
+    def test_asset_classes(self):
+        self.assertEqual(bx.asset_class("xau"), "metals")
+        self.assertEqual(bx.asset_class("PAXG/USDT"), "metals")
+        self.assertEqual(bx.asset_class("BTCUSDT"), "crypto")
+        r = bx.rules_for(CFG, "XAUUSDT")
+        self.assertEqual(r["min_stop_pct"], 0.15)
+        self.assertEqual(r["blocked_hours"], ["14:15-15:15"])
+        self.assertEqual(bx.rules_for(CFG, "BTCUSDT")["blocked_hours"], ["12:00-18:00"])
+
+    def test_market_hours_new_york(self):
+        self.assertFalse(bx.market_open("XAUUSDT", self.utc("2026-12-12T12:00")))   # Saturday
+        self.assertFalse(bx.market_open("XAUUSDT", self.utc("2026-12-13T22:00")))   # Sunday before 18:00 NY
+        self.assertTrue(bx.market_open("XAUUSDT", self.utc("2026-12-13T23:30")))    # Sunday evening open
+        self.assertFalse(bx.market_open("XAUUSDT", self.utc("2026-12-14T22:30")))   # daily break
+        self.assertFalse(bx.market_open("XAUUSDT", self.utc("2026-12-11T22:30")))   # Friday after 17:00 NY
+        self.assertTrue(bx.market_open("PAXGUSDT", self.utc("2026-12-12T12:00")))   # token trades 24/7
+        self.assertTrue(bx.market_open("BTCUSDT", self.utc("2026-12-12T12:00")))
+        self.assertTrue(bx.market_open("XAUUSDT", self.utc("2026-07-10T20:30")))    # summer: 16:30 EDT
+
+    def test_session_bars_drop_the_weekend(self):
+        raw = bx.klines("XAUUSDT", "1h", 1000)
+        kept = bx.session_bars("XAUUSDT", raw)
+        self.assertLess(len(kept), len(raw))
+        self.assertTrue(all(bx.market_open("XAUUSDT", datetime.datetime.fromtimestamp(b["t"] / 1000, datetime.timezone.utc))
+                            for b in kept))
+        self.assertEqual(bx.session_bars("BTCUSDT", raw), raw)
+
+    def test_plan_and_size_for_gold(self):
+        bars = bx.session_bars("XAUUSDT", bx.klines("XAUUSDT", "15m", 300))
+        p = pl.make_plan(bars, "short", stop="atr", cfg=CFG, symbol="XAUUSDT")
+        self.assertEqual(p["asset_class"], "metals")
+        self.assertGreater(p["stop"], p["entry"])
+        t = sz.size(p, CFG, account=1000)
+        self.assertLessEqual(t["leverage"], 20)
+        self.assertGreaterEqual(t["liq_distance_pct"], 2 * t["stop_distance_pct"])
+        self.assertLessEqual(t["max_loss_usdt"], 10.0)
+
+    def test_guard_gold_hours(self):
+        t = sz.size(plan_dict(entry=3700, stop=3690, target=3720, sym="XAUUSDT"), CFG, account=1000)
+        at = lambda s: gd.parse_now(s, TZ)
+        ok = gd.check(t, CFG, [], [], [], at("2026-12-14 10:00"), 4e6)            # Monday morning Zurich
+        self.assertEqual(ok["verdict"], "PASS", ok["blocks"])
+        self.assertEqual(ok["asset_class"], "metals")
+        wk = gd.check(t, CFG, [], [], [], at("2026-12-12 15:00"), 4e6)            # Saturday
+        self.assertTrue(any("geschlossen" in b for b in wk["blocks"]))
+        fri = gd.check(t, CFG, [], [], [], at("2026-12-18 21:00"), 4e6)           # 2h before the close
+        self.assertTrue(any("Wochenend-Schluss" in b for b in fri["blocks"]))
+        cpi = gd.check(t, CFG, [], [], [], at("2026-12-15 14:30"), 4e6)           # US data window
+        self.assertTrue(any("US-Wirtschaftsdaten" in b for b in cpi["blocks"]))
+        afternoon = gd.check(t, CFG, [], [], [], at("2026-12-15 16:00"), 4e6)     # crypto's block does not apply
+        self.assertEqual(afternoon["verdict"], "PASS", afternoon["blocks"])
+        thin = gd.check(t, CFG, [], [], [], at("2026-12-14 10:00"), 5e5)
+        self.assertTrue(any("Umsatz" in b for b in thin["blocks"]))
+
+    def test_horizon_over_the_weekend_warns(self):
+        t = sz.size(dict(plan_dict(entry=3700, stop=3690, target=3720, sym="XAUUSDT"), horizon_hours=48), CFG, account=1000)
+        r = gd.check(t, CFG, [], [], [], gd.parse_now("2026-12-17 10:00", TZ), 4e6)  # Thursday
+        self.assertTrue(any("Wochenend" in w for w in r["warnings"]))
+
+    def test_same_side_counts_per_asset_class(self):
+        t = sz.size(plan_dict(entry=3700, stop=3690, target=3720, sym="XAUUSDT"), dict(CFG, max_open_positions=2), account=1000)
+        r = gd.check(t, dict(CFG, max_open_positions=2), [], [{"symbol": "BTCUSDT", "side": "long"}], [],
+                     gd.parse_now("2026-12-14 10:00", TZ), 4e6)
+        self.assertEqual(r["verdict"], "PASS", r["blocks"])   # a BTC long does not stack with a gold long
+
+    def test_scanner_metals_only(self):
+        hits, errors = sc.scan(["XAUUSDT"], "1h", 48)
+        self.assertFalse(errors)
+
+    def test_replay_on_session_candles(self):
+        bars = bx.session_bars("XAUUSDT", bx.klines("XAUUSDT", "15m", 1000))
+        p = pl.make_plan(bars, "long", cfg=CFG, symbol="XAUUSDT")
+        r = rp.run(p, bars, 1000, 5)
+        self.assertAlmostEqual(sum(r["monte_carlo_pct"].values()), 100.0, places=0)

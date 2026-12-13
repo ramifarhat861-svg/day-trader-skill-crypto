@@ -9,7 +9,7 @@ from _load import ROOT
 SKILLS = ["trader-scanner", "trader-news", "trader-entry", "trader-exit", "trader-timemachine",
           "trader-risk", "trader-budget", "trader-broker", "trader-alerts", "trader-analyst",
           "trader-pelosi", "trader-crypto"]
-ABOUT = ("12 Claude skills for day trading stocks and Bitunix crypto futures: scan thousands of charts, "
+ABOUT = ("12 Claude skills for day trading stocks, crypto and gold: scan thousands of charts, "
          "track breaking news, time every entry and exit, and replay every outcome before you risk a dollar.")
 # skills on the way to an order carry the safety block
 ORDER_PATH = ["trader-scanner", "trader-entry", "trader-exit", "trader-timemachine", "trader-budget",

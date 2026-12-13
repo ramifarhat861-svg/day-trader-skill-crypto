@@ -201,7 +201,7 @@ def review(ps, tz_name="Europe/Zurich"):
         "liquidations": {"n": len(liqs), "pnl": round(sum(p["pnl"] for p in liqs), 2),
                          "share_of_gross_loss_pct": round(100 * sum(p["pnl"] for p in liqs) / gross_loss, 1)
                          if gross_loss < 0 and liqs else 0},
-        "by_side": sides, "by_leverage": bucket(ps, lev_b), "by_duration": by_dur,
+        "by_side": sides, "by_asset": dict((k, v) for k, v in bucket(ps, lambda p: bx.asset_class(p["symbol"] or ""))), "by_leverage": bucket(ps, lev_b), "by_duration": by_dur,
         "by_hour": hours, "by_symbol_worst": syms[:6], "by_symbol_best": syms[-4:][::-1],
         "revenge": agg(rev), "streak": {"kind": st[0], "n": st[1]},
         "habits": [{"habit": h, "pnl": round(p, 2), "trades": n, "fix": fix} for h, p, n, fix in habits]}
@@ -222,7 +222,7 @@ def show(r):
     print("\nTeuerste Gewohnheiten:")
     for i, h in enumerate(r["habits"], 1):
         print(" %d. %s: %+.2f USDT (%d Trades)\n    -> %s" % (i, h["habit"], h["pnl"], h["trades"], h["fix"]))
-    for title, key in (("Long/Short", "by_side"), ("Haltedauer", "by_duration")):
+    for title, key in (("Krypto/Gold", "by_asset"), ("Long/Short", "by_side"), ("Haltedauer", "by_duration")):
         print("\n%s:" % title)
         items = r[key].items() if isinstance(r[key], dict) else r[key]
         for k, v in items:

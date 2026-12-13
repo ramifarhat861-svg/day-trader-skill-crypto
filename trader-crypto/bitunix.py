@@ -239,9 +239,83 @@ def load_config(path=None):
     p = path or os.path.join(workdir(), "config.json")
     if os.path.exists(p):
         with open(p, encoding="utf-8") as fh:
-            cfg.update(json.load(fh))
+            user = json.load(fh)
+        prof = cfg.get("profiles", {})
+        for name, over in (user.pop("profiles", None) or {}).items():
+            prof.setdefault(name, {}).update(over)
+        cfg.update(user)
+        cfg["profiles"] = prof
     cfg.pop("_comment", None)
     return cfg
+
+
+# ---------- asset classes: crypto and metals (gold, silver) ----------
+
+# XAU/XAG perps follow the real metals market (closed at the weekend, a daily
+# break). PAXG/XAUT are gold-backed tokens: gold's volatility, but they trade 24/7.
+METALS_SESSION = ("XAUUSDT", "XAGUSDT")
+METALS_TOKENS = ("PAXGUSDT", "XAUTUSDT")
+METALS = METALS_SESSION + METALS_TOKENS
+
+
+def asset_class(symbol):
+    return "metals" if norm_symbol(symbol) in METALS else "crypto"
+
+
+def rules_for(cfg, symbol):
+    """The config with the asset class profile laid over it."""
+    out = {k: v for k, v in cfg.items() if k != "profiles"}
+    out.update((cfg.get("profiles") or {}).get(asset_class(symbol), {}))
+    out["asset_class"] = asset_class(symbol)
+    return out
+
+
+NY = None
+
+
+def _ny():
+    global NY
+    if NY is None:
+        try:
+            import importlib
+            NY = importlib.import_module("zoneinfo").ZoneInfo("America/New_York")
+        except Exception:
+            NY = datetime.timezone(datetime.timedelta(hours=-5), "EST")
+    return NY
+
+
+def market_open(symbol, when):
+    """Is the underlying market open at `when` (aware datetime)? Crypto and the gold
+    tokens: always. XAU/XAG: the CME metals week, Sunday 18:00 to Friday 17:00
+    New York time, with a daily break 17:00 to 18:00."""
+    if norm_symbol(symbol) not in METALS_SESSION:
+        return True
+    t = when.astimezone(_ny())
+    wd, h = t.weekday(), t.hour          # Monday 0 ... Sunday 6
+    if wd == 5:
+        return False
+    if wd == 6:
+        return h >= 18
+    if wd == 4 and h >= 17:
+        return False
+    return h != 17
+
+
+def next_close(symbol, when):
+    """For XAU/XAG: the next weekend close (Friday 17:00 New York) after `when`."""
+    t = when.astimezone(_ny())
+    days = (4 - t.weekday()) % 7
+    close = (t + datetime.timedelta(days=days)).replace(hour=17, minute=0, second=0, microsecond=0)
+    if close <= t:
+        close += datetime.timedelta(days=7)
+    return close
+
+
+def session_bars(symbol, bars):
+    """Drop the candles that fall in a closed market (flat weekend prints)."""
+    if norm_symbol(symbol) not in METALS_SESSION:
+        return bars
+    return [b for b in bars if market_open(symbol, datetime.datetime.fromtimestamp(b["t"] / 1000, datetime.timezone.utc))]
 
 
 def main(argv=None):

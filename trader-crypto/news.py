@@ -2,9 +2,12 @@
 """Crypto headlines for the coins you trade, from free RSS feeds.
 
   python3 news.py BTC ETH RENDER --hours 12
+  python3 news.py XAU --hours 24
   python3 news.py --from-ticket
 
-Feeds: CoinDesk and Cointelegraph RSS. A coin matches by ticker or name
+Feeds: CoinDesk and Cointelegraph RSS for crypto, FXStreet for gold, silver,
+the dollar and the Fed. Gold moves against the dollar and real yields, so for
+XAU the "dollar" and "macro" tags matter as much as the word gold. A coin matches by ticker or name
 (BTC/Bitcoin, ETH/Ether/Ethereum, ...). Macro words (Fed, CPI, ETF, SEC,
 liquidation, hack, delist) are tagged: they move the whole market at once.
 Offline: TRADER_CRYPTO_OFFLINE=<dir> reads <dir>/rss-<name>.xml.
@@ -21,12 +24,16 @@ import xml.etree.ElementTree as ET
 import bitunix as bx
 
 FEEDS = {"coindesk": "https://www.coindesk.com/arc/outboundfeeds/rss/",
-         "cointelegraph": "https://cointelegraph.com/rss"}
+         "cointelegraph": "https://cointelegraph.com/rss",
+         "fxstreet": "https://www.fxstreet.com/rss/news"}   # gold, silver, the dollar, the Fed
 NAMES = {"BTC": ["bitcoin"], "ETH": ["ether", "ethereum"], "SOL": ["solana"], "XRP": ["ripple"],
          "RENDER": ["render network"], "SUI": ["sui network"], "HBAR": ["hedera"], "DOGE": ["dogecoin"],
          "ADA": ["cardano"], "AVAX": ["avalanche"], "LINK": ["chainlink"], "HYPE": ["hyperliquid"],
-         "BNB": ["binance coin", "bnb chain"]}
-TAGS = {"macro": r"\b(fed|fomc|cpi|inflation|rate cut|rate hike|powell|jobs report)\b",
+         "BNB": ["binance coin", "bnb chain"],
+         "XAU": ["gold", "xau/usd"], "PAXG": ["gold", "pax gold"], "XAUT": ["gold", "tether gold"],
+         "XAG": ["silver", "xag/usd"]}
+TAGS = {"macro": r"\b(fed|fomc|cpi|pce|inflation|rate cut|rate hike|powell|jobs report|nonfarm|payrolls|nfp)\b",
+        "dollar": r"\b(us dollar|dxy|dollar index|treasury yields?|us yields)\b",
         "etf": r"\betfs?\b", "regulation": r"\b(sec|cftc|lawsuit|regulat\w*|ban)\b",
         "risk": r"\b(hack\w*|exploit\w*|delist\w*|liquidat\w*|depeg\w*|outage)\b"}
 
@@ -69,6 +76,13 @@ def tags(item):
     return [k for k, rx in TAGS.items() if re.search(rx, text)]
 
 
+def name_feed_ok(item, coins):
+    """FXStreet is mostly currencies: keep its items only for gold/silver or macro."""
+    if item["source"] != "fxstreet":
+        return True
+    return any(bx.asset_class(c) == "metals" for c in coins) or not coins
+
+
 def collect(coins, hours, now=None):
     now = now or datetime.datetime.now(datetime.timezone.utc)
     items, errors = [], {}
@@ -84,7 +98,9 @@ def collect(coins, hours, now=None):
             continue
         hit = [c for c in coins if matches(it, c)]
         tg = tags(it)
-        if hit or (not coins) or "macro" in tg or "risk" in tg:
+        metal = any(bx.asset_class(c) == "metals" for c in coins)
+        relevant_tags = {"macro", "risk"} | ({"dollar"} if metal else set())
+        if name_feed_ok(it, coins) and (hit or (not coins) or relevant_tags & set(tg)):
             it = dict(it, coins=hit, tags=tg)
             out.append(it)
     out.sort(key=lambda x: x["at"] or now, reverse=True)

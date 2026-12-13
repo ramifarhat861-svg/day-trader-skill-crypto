@@ -14,6 +14,8 @@ plan's interval):
      candle's close, in the plan's direction: how often target first, stop first,
      neither.
 A candle that touches both stop and target counts as the STOP (the honest side).
+Gold and silver (XAUUSDT, XAGUSDT): only candles from open market hours are used;
+the flat weekend prints would make the market look calmer than it is.
 Fees and funding are not in these odds. Crypto trades 24/7 and can gap on news:
 this is a reality check, not a forecast.
 """
@@ -156,7 +158,7 @@ def main(argv=None):
         print("Fehler: kein Plan (plan.py --write).", file=sys.stderr)
         return 2
     try:
-        bars = bx.klines(plan["symbol"], plan.get("interval", "15m"), a.bars)
+        bars = bx.session_bars(plan["symbol"], bx.klines(plan["symbol"], plan.get("interval", "15m"), a.bars))
         r = run(plan, bars, a.runs, a.seed)
     except (bx.DataError, ValueError) as e:
         print("Fehler: %s" % e, file=sys.stderr)

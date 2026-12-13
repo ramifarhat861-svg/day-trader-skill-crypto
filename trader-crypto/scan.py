@@ -4,6 +4,7 @@
   python3 scan.py                          # top 30 by 24h volume, 1h candles
   python3 scan.py --top 60 --interval 4h
   python3 scan.py --symbols BTCUSDT,ETHUSDT,SOLUSDT --write   # -> trader/crypto/scan.json
+  python3 scan.py --asset metals                             # gold and silver only
 
 Setups (long and short, both directions are equal here):
   breakout      close above the highest high of the last --lookback candles, volume > 1.5x average
@@ -52,7 +53,7 @@ def scan(symbols, interval, lookback, pause=0.15):
     hits, errors = [], {}
     for s in symbols:
         try:
-            bars = bx.klines(s, interval, 200)
+            bars = bx.session_bars(s, bx.klines(s, interval, 200))
         except bx.DataError as e:
             errors[s] = str(e)
             continue
@@ -72,6 +73,8 @@ def main(argv=None):
     ap.add_argument("--top", type=int, default=30)
     ap.add_argument("--interval")
     ap.add_argument("--lookback", type=int, default=48)
+    ap.add_argument("--asset", choices=["crypto", "metals", "all"], default="all",
+                    help="crypto, metals (XAU, XAG, PAXG, XAUT) or all (default)")
     ap.add_argument("--write", action="store_true")
     a = ap.parse_args(argv)
     cfg = bx.load_config()
@@ -81,18 +84,23 @@ def main(argv=None):
             syms = [bx.norm_symbol(s) for s in a.symbols.split(",") if s.strip()]
         else:
             tk = bx.tickers()
-            liquid = [(s, v) for s, v in tk.items() if s.endswith("USDT")
-                      and v["quote_vol24"] >= cfg.get("min_quote_vol_24h", 0)
-                      and s not in cfg.get("blocked_symbols", [])]
-            liquid.sort(key=lambda kv: -kv[1]["quote_vol24"])
-            syms = [s for s, _ in liquid[:a.top]]
+            syms = []
+            if a.asset in ("crypto", "all"):
+                liquid = [(s, v) for s, v in tk.items() if s.endswith("USDT") and s not in bx.METALS
+                          and v["quote_vol24"] >= bx.rules_for(cfg, s).get("min_quote_vol_24h", 0)
+                          and s not in cfg.get("blocked_symbols", [])]
+                liquid.sort(key=lambda kv: -kv[1]["quote_vol24"])
+                syms += [s for s, _ in liquid[:a.top]]
+            if a.asset in ("metals", "all"):
+                syms += [s for s in bx.METALS if s in tk and s not in cfg.get("blocked_symbols", [])]
         hits, errors = scan(syms, iv, a.lookback)
     except bx.DataError as e:
         print("Fehler: %s" % e, file=sys.stderr)
         return 2
     print("%d Märkte gescannt (%s), %d Treffer" % (len(syms), iv, len(hits)))
     for h in hits:
-        print("  %-12s %-9s %-5s %s" % (h["symbol"], h["setup"], h["side"], h["why"]))
+        tag = " [Gold/Silber]" if bx.asset_class(h["symbol"]) == "metals" else ""
+        print("  %-12s %-9s %-5s %s%s" % (h["symbol"], h["setup"], h["side"], h["why"], tag))
         print("      -> python3 plan.py %s --side %s --interval %s" % (h["symbol"], h["side"], iv))
     for s, e in errors.items():
         print("  (übersprungen %s: %s)" % (s, e))
