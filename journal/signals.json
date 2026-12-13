@@ -54,6 +54,19 @@
    "interval": "1h",
    "sent_at": "2026-12-13T06:02+00:00",
    "status": "open"
+  },
+  {
+   "id": "SOLUSDT|pullback|short|1797148800000",
+   "symbol": "SOLUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 57.82,
+   "stop": 58.7741,
+   "target": 55.9117,
+   "bar_t": 1797148800000,
+   "interval": "1h",
+   "sent_at": "2026-12-13T09:50+00:00",
+   "status": "open"
   }
  ],
  "reviews": 0
