@@ -1,0 +1,18 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "day-trader-skill",
+  "description": "The Day Trader skill pack for Claude: the Trader skill v2",
+  "owner": {
+    "name": "ramifarhat861-svg",
+    "url": "https://github.com/ramifarhat861-svg"
+  },
+  "plugins": [
+    {
+      "name": "day-trader-skill",
+      "description": "Twelve Claude skills for day trading: a chart scanner, a news monitor, an entry timer, an exit planner, a time machine that replays 10,000 sessions, a risk manager, a budget manager, an order executor (paper by default, never without your yes), price alerts, an earnings analyst a Pelosi tracker and a crypto futures coach for Bitunix (plan, size by liquidation, risk guard, trading journal).",
+      "source": "./",
+      "category": "productivity",
+      "homepage": "https://github.com/ramifarhat861-svg/day-trader-skill-crypto"
+    }
+  ]
+}

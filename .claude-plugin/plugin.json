@@ -1,0 +1,26 @@
+{
+  "name": "day-trader-skill",
+  "description": "12 Claude skills for day trading stocks and Bitunix crypto futures: scan thousands of charts, track breaking news, time every entry and exit, and replay every outcome before you risk a dollar.",
+  "version": "2.1.0",
+  "author": {
+    "name": "Jake Schincariol",
+    "url": "https://opusjake.ai"
+  },
+  "homepage": "https://github.com/ramifarhat861-svg/day-trader-skill-crypto",
+  "repository": "https://github.com/ramifarhat861-svg/day-trader-skill-crypto",
+  "license": "MIT",
+  "keywords": [
+    "claude-code",
+    "claude-skills",
+    "day-trading",
+    "stock-market",
+    "backtesting",
+    "opening-range-breakout",
+    "paper-trading",
+    "crypto",
+    "bitunix",
+    "perpetual-futures",
+    "risk-management"
+  ],
+  "skills": "./"
+}

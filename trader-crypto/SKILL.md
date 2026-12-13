@@ -1,0 +1,169 @@
+---
+name: trader-crypto
+description: >-
+  Crypto Futures Coach for Bitunix USDT perpetuals (long, short, leverage,
+  24/7). Scans Bitunix for setups, plans each trade with a stop and 2R target
+  before entry, replays it 10,000 times on the coin's own candles, sizes so a
+  stop costs 1% of the account with leverage that keeps liquidation 2x past
+  the stop, and runs a risk guard against no stop, revenge trades, losing
+  streaks, stacked same-side positions, blocked hours and loss limits. Reviews
+  closed Bitunix positions and ranks the costliest habits; alerts and crypto
+  news. Prints a ticket for the Bitunix app; never places orders. Use for
+  crypto, Bitcoin, altcoins, perpetuals, Bitunix, leverage, liquidation, long
+  or short, "plan my trade", "wie viel Hebel", "warum verliere ich", "trading
+  journal". For US stocks use the other trader-* skills.
+argument-hint: "[scan | plan SYMBOL long|short | review | alerts | news]"
+---
+
+# trader-crypto
+
+The crypto side of the pack. The stock skills (trader-scanner, trader-entry,
+trader-risk, ...) are built for the New York session and Alpaca and block
+crypto, leverage and shorts on purpose. This skill is built for Bitunix
+perpetual futures, where all three are normal and where most losses come from
+leverage without a stop.
+
+Its defaults come from a real review of 290 Bitunix positions: 5 liquidations
+of stop-less longs held for days cost 70% of all losses; trades under an hour
+lost, trades held 1 hour to 7 days won; 12:00 to 18:00 was the worst window;
+entries within 30 minutes of a loss lost; three longs opened within two
+minutes were one big bet. Every rule below answers one of those.
+
+`${CLAUDE_SKILL_DIR}` below is this skill's folder (where this SKILL.md lives).
+Run the tools from the user's project folder: everything is read from and
+written to `trader/crypto/`.
+
+Not financial advice. Most people who trade leveraged crypto futures lose
+money. These tools make each loss small and visible; they do not make a trade
+win. Nothing here places an order: the user types the ticket into Bitunix
+and presses the button, after saying yes.
+
+## The flow (one trade)
+
+```
+scan -> plan -> replay -> size -> guard -> ticket -> (user places it) -> alerts
+review: weekly, and whenever the user asks why they lose
+```
+
+```bash
+S="${CLAUDE_SKILL_DIR}"
+python3 "$S/scan.py"                                   # top 30 Bitunix perps by volume, 1h candles
+python3 "$S/plan.py" BTCUSDT --side long --write       # swing stop, 2R target -> plan.json
+python3 "$S/replay.py" --write                         # 10,000 replays + every past start
+python3 "$S/size.py" --write                           # qty, leverage, margin, liquidation -> ticket.json
+python3 "$S/guard.py"                                  # PASS / BLOCK with reasons -> guard.json
+python3 "$S/ticket.py" show                            # what to type into Bitunix, only after a PASS
+python3 "$S/ticket.py" placed                          # the user placed it: log + open.json
+python3 "$S/alerts.py" add --from-ticket               # stop, target, liquidation warning
+python3 "$S/journal.py"                                # review closed positions, costliest habits first
+python3 "$S/news.py" BTC ETH --hours 12                # headlines + macro / hack / delisting tags
+python3 "$S/bitunix.py" ticker BTCUSDT                 # live price, 24h change and volume
+```
+
+## Files in trader/crypto/
+
+| file | written by | what |
+| --- | --- | --- |
+| `config.json` | the user (copy `config.example.json`) | account size and every limit |
+| `plan.json` | plan.py | side, entry, stop, target, R, horizon |
+| `replay.json` | replay.py | odds from the simulation and from history |
+| `ticket.json` | size.py | qty, leverage, margin, liquidation, max loss |
+| `guard.json` | guard.py | verdict + fingerprint of the exact ticket |
+| `positions.json` | Claude in Chrome or the user | closed Bitunix positions, for journal and guard |
+| `open.json` | ticket.py | positions open now |
+| `log.json` | ticket.py | tickets the user placed, by day |
+| `alerts.json` | alerts.py | price alerts |
+
+## Step 0: set the rules once
+
+If `trader/crypto/config.json` is missing, copy `config.example.json` there
+and ask the user ONE question: the USDT in their futures account. Then show
+the rules in plain words and let them change any:
+
+- 1% of the account at risk per trade (`risk_per_trade_pct`), 3% a day, 6% a week
+- at most 3 trades a day, stop for the day after 2 losses in a row
+- 60 minutes of pause after any loss (`cooldown_after_loss_min`)
+- 1 open position at a time, never 2 in the same direction
+- leverage at most 10x, isolated margin, liquidation at least 2x the stop distance away
+- reward:risk at least 2, stop at least 0.4% away (tighter is noise)
+- no new entries 12:00 to 18:00 in their timezone (`blocked_hours`, default Europe/Zurich)
+
+Never loosen a limit on your own. If the user wants to, say what that limit
+cost them before (from the journal) and change it only after they confirm.
+
+## Step 1: scan (optional)
+
+`scan.py` lists setups with the plan command for each. A scan hit is a
+candidate, not a signal. Show at most five, and say which ones are
+counter-trend ("stretched").
+
+## Step 2: plan
+
+The user names the coin and the direction, or picks a scan hit. Default stop:
+under the last 10 candles' low (long) or over their high (short), plus 0.2 ATR.
+Other stops: `--stop atr`, `--stop 2%`, `--stop 1.04`. Default target 2R.
+Read the warnings out loud. Use `--interval 1h` for trades meant to last hours
+to days (this user's profitable range); 15m is the default.
+
+## Step 3: replay
+
+Report target-first, stop-first and still-open, the expected R, and the
+verdict, in one short paragraph. A "Nachteil" verdict means: say so plainly
+and suggest skipping the trade or rethinking the stop.
+
+## Step 4: size and guard
+
+`size.py` then `guard.py`, always both, always in that order. Show the ticket:
+qty, leverage, margin, liquidation, loss at the stop in USDT, gain at the
+target. On BLOCK, show every reason and stop there. Do not suggest ways
+around a block (a smaller stop, another coin, waiting 5 minutes); the block
+is the point.
+
+## Step 5: the ticket and the user's yes
+
+Only after PASS: `ticket.py show` prints the steps for the Bitunix app
+(isolated, leverage, limit or market, qty, TP/SL on mark price, the button).
+Ask: "Platzierst du diesen Trade so? (ja/nein)". Claude never opens the order
+form, never clicks the buy or sell button, never types the quantity into
+Bitunix: the user does it. When they confirm they placed it, run
+`ticket.py placed` and `alerts.py add --from-ticket`.
+
+## Review: the journal
+
+`journal.py` reads `trader/crypto/positions.json`. To build it, with the
+user's permission and Claude in Chrome on bitunix.com while logged in:
+the position-history tab calls
+`/futures-toc/api/private/v1/position/history/scroll?limit=100&lastMainId=0`;
+page with `lastMainId` = the last row's `mainId` until a page is empty, and
+save every row (the `data` list) to the file. Read only: no other private
+endpoint, nothing that changes the account. A file the user exports or
+pastes works too (plain rows: symbol, side, leverage, opened, closed, pnl).
+
+Report: total P/L, win rate, profit factor, average win vs loss, the
+liquidations and their share of all losses, the current streak, then the
+costliest habits in order with what each cost and the config rule that
+fixes it. Then the one change that would have saved the most.
+
+## Rules
+
+- Every number comes from Bitunix data, the user's files or the arithmetic in the tools.
+- The liquidation price is an estimate (maintenance margin from the config). Bitunix's own number
+  in the order form wins; the ticket tells the user to check it.
+- A stop is a plan, not a guarantee: a fast market or a wick can fill it worse.
+- Funding and fees: the size includes taker fees on entry and stop; funding is not modelled.
+- Answer in the user's language. This user writes German.
+
+## What it never does
+
+It never places, edits or cancels an order, never moves a stop further away,
+never raises leverage to make a trade fit, never loosens a limit without the
+user's yes, never reads any private Bitunix endpoint except the position
+history, and never asks for or stores an API key or password.
+
+## Safety
+
+- Education and tooling, not financial advice. A PASS is a rules check, not a recommendation.
+- No trade happens unless the user types it into Bitunix themselves after an explicit yes in the chat.
+- After a losing streak or a big loss, suggest a pause and the journal, not the next trade.
+- If the user talks about chasing losses, borrowing to trade or trading money they need, stop the
+  flow, say so kindly and point to the pause; their wellbeing beats the next setup.

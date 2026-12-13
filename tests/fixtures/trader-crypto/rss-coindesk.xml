@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Test feed</title>
+<item><title>Bitcoin climbs as traders price in Fed rate cut</title><link>https://example.com/a</link><pubDate>Sun, 13 Dec 2026 06:00:00 +0000</pubDate><description>BTC rose overnight.</description></item>
+<item><title>Render Network token slides after unlock</title><link>https://example.com/b</link><pubDate>Sun, 13 Dec 2026 04:00:00 +0000</pubDate><description>RENDER fell 6%.</description></item>
+<item><title>Old story about Ether</title><link>https://example.com/c</link><pubDate>Mon, 30 Nov 2026 04:00:00 +0000</pubDate><description>ETH.</description></item>
+</channel></rss>

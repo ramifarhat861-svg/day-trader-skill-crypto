@@ -1,0 +1,289 @@
+"""trader-crypto: Bitunix futures, offline on fixtures (synthetic candles, synthetic positions)."""
+import datetime
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout, redirect_stderr
+
+from _load import ROOT, FIX
+
+CRYPTO = os.path.join(ROOT, "trader-crypto")
+if CRYPTO not in sys.path:
+    sys.path.insert(0, CRYPTO)
+OFF = os.path.join(FIX, "trader-crypto")
+os.environ["TRADER_CRYPTO_OFFLINE"] = OFF
+
+import bitunix as bx  # noqa: E402
+import plan as pl  # noqa: E402
+import size as sz  # noqa: E402
+import replay as rp  # noqa: E402
+import journal as jr  # noqa: E402
+import guard as gd  # noqa: E402
+import scan as sc  # noqa: E402
+import alerts as al  # noqa: E402
+import news as nw  # noqa: E402
+
+CFG = bx.load_config(os.path.join(OFF, "does-not-exist.json"))
+TZ = bx.zone("Europe/Zurich")
+
+
+def quiet(fn, *a, **k):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        rc = fn(*a, **k)
+    return rc, out.getvalue(), err.getvalue()
+
+
+def plan_dict(side="long", entry=100.0, stop=98.0, target=104.0, sym="BTCUSDT"):
+    return {"symbol": sym, "side": side, "entry": entry, "stop": stop, "target": target,
+            "reward_risk": abs(target - entry) / abs(entry - stop), "interval": "15m", "horizon_hours": 24}
+
+
+class Data(unittest.TestCase):
+    def test_klines_oldest_first_and_trimmed(self):
+        b = bx.klines("btc", "15m", 300)
+        self.assertEqual(len(b), 300)
+        self.assertTrue(all(b[i]["t"] < b[i + 1]["t"] for i in range(len(b) - 1)))
+
+    def test_tickers_and_symbol_names(self):
+        self.assertEqual(bx.norm_symbol("eth/usdt"), "ETHUSDT")
+        self.assertEqual(bx.norm_symbol("RENDER/USDT:USDT"), "RENDERUSDT")
+        t = bx.tickers(["BTC"])
+        self.assertEqual(list(t), ["BTCUSDT"])
+        self.assertAlmostEqual(t["BTCUSDT"]["change_pct"], 1.28, places=2)
+
+    def test_indicators(self):
+        self.assertIsNone(bx.rsi([1, 2, 3]))
+        self.assertEqual(bx.rsi(list(range(1, 40))), 100.0)
+        self.assertGreater(bx.atr(bx.klines("BTCUSDT", "15m", 100)), 0)
+
+
+class Plan(unittest.TestCase):
+    def test_long_swing_stop_below_entry_and_2R_default(self):
+        p = pl.make_plan(bx.klines("BTCUSDT", "15m", 120), "long", cfg=CFG, symbol="BTCUSDT")
+        self.assertLess(p["stop"], p["entry"])
+        self.assertAlmostEqual(p["reward_risk"], 2.0, places=2)
+
+    def test_short_atr_stop_above_entry(self):
+        p = pl.make_plan(bx.klines("ETHUSDT", "15m", 120), "short", stop="atr", cfg=CFG, symbol="ETHUSDT")
+        self.assertGreater(p["stop"], p["entry"])
+        self.assertLess(p["target"], p["entry"])
+
+    def test_wrong_side_stop_refused(self):
+        bars = bx.klines("BTCUSDT", "15m", 120)
+        with self.assertRaises(pl.PlanError):
+            pl.make_plan(bars, "long", entry=100, stop="101", cfg=CFG)
+        with self.assertRaises(pl.PlanError):
+            pl.make_plan(bars, "short", entry=100, stop="99", cfg=CFG)
+
+    def test_tight_stop_and_low_rr_warn(self):
+        bars = bx.klines("BTCUSDT", "15m", 120)
+        p = pl.make_plan(bars, "long", entry=100, stop="0.2%", target="1R", cfg=CFG)
+        self.assertEqual(len(p["warnings"]), 2)
+
+
+class Size(unittest.TestCase):
+    def test_risk_is_one_percent_including_fees(self):
+        t = sz.size(plan_dict(), CFG, account=1000)
+        self.assertLessEqual(t["max_loss_usdt"], 10.0)
+        self.assertGreater(t["max_loss_usdt"], 9.5)
+
+    def test_leverage_keeps_liquidation_far_behind_the_stop(self):
+        t = sz.size(plan_dict(), CFG, account=1000)
+        self.assertLessEqual(t["leverage"], CFG["max_leverage"])
+        self.assertGreaterEqual(t["liq_distance_pct"], CFG["liq_buffer_x"] * t["stop_distance_pct"])
+        self.assertLess(t["liq_price_est"], t["stop"])
+
+    def test_short_liquidation_above(self):
+        t = sz.size(plan_dict("short", 100, 102, 96), CFG, account=1000)
+        self.assertGreater(t["liq_price_est"], t["stop"])
+
+    def test_margin_cap_shrinks_position(self):
+        # a 0.5% stop wants a 2000 USDT position; 30% of 1000 at max leverage still fits, at 1x it would not
+        cfg = dict(CFG, max_leverage=2)
+        t = sz.size(plan_dict(entry=100, stop=99.5, target=101), cfg, account=1000)
+        self.assertLessEqual(t["margin_usdt"], 300.01)
+        self.assertTrue(t["notes"])
+
+    def test_liquidation_formula(self):
+        self.assertAlmostEqual(sz.liq_price(100, "long", 10, 0.5), 90.5)
+        self.assertAlmostEqual(sz.liq_price(100, "short", 10, 0.5), 109.5)
+
+
+class Replay(unittest.TestCase):
+    def test_seeded_and_complete(self):
+        bars = bx.klines("BTCUSDT", "15m", 1000)
+        p = pl.make_plan(bars, "long", cfg=CFG, symbol="BTCUSDT")
+        a = rp.run(p, bars, 2000, 3)
+        b = rp.run(p, bars, 2000, 3)
+        self.assertEqual(a, b)
+        self.assertAlmostEqual(sum(a["monte_carlo_pct"].values()), 100.0, places=0)
+        self.assertEqual(a["breakeven_win_rate_pct"], 33.3)
+
+    def test_both_touched_counts_as_stop(self):
+        k, _ = rp.outcome(iter([(1.05, 0.95, 1.0)]), "long", 0.97, 1.03)
+        self.assertEqual(k, "stop")
+        k, _ = rp.outcome(iter([(1.05, 0.95, 1.0)]), "short", 1.03, 0.97)
+        self.assertEqual(k, "stop")
+
+
+class Journal(unittest.TestCase):
+    def setUp(self):
+        with open(os.path.join(OFF, "positions.json")) as fh:
+            self.ps = jr.normalize(json.load(fh))
+
+    def test_normalize_bitunix_rows(self):
+        self.assertEqual(len(self.ps), 8)
+        self.assertEqual(self.ps[0]["side"], "short")          # side 1
+        self.assertEqual(self.ps[2]["side"], "long")           # side 2
+        self.assertTrue(self.ps[3]["liquidated"])
+        self.assertFalse(self.ps[0]["liquidated"])             # liqAmount NaN
+        self.assertEqual(self.ps[0]["duration_s"], 4 * 3600)   # computed when Bitunix sends 0
+
+    def test_review_finds_the_habits(self):
+        r = jr.review(self.ps)
+        self.assertEqual(r["total"]["pnl"], -960.0)
+        self.assertEqual(r["liquidations"]["n"], 2)
+        names = " ".join(h["habit"] for h in r["habits"])
+        for word in ("Liquidationen", "Revenge", "gleiche Richtung", "Zeitfenster"):
+            self.assertIn(word, names)
+        self.assertEqual(r["streak"], {"kind": "loss", "n": 2})
+        self.assertEqual(r["revenge"]["n"], 1)
+
+    def test_plain_rows_work_too(self):
+        ps = jr.normalize([{"symbol": "BTCUSDT", "side": "long", "opened": "2026-12-01T10:00:00Z",
+                            "closed": "2026-12-01T12:00:00Z", "pnl": 5}])
+        self.assertEqual(ps[0]["duration_s"], 7200)
+
+
+class Guard(unittest.TestCase):
+    def setUp(self):
+        with open(os.path.join(OFF, "positions.json")) as fh:
+            self.ps = jr.normalize(json.load(fh))
+        self.t = sz.size(plan_dict(), CFG, account=1000)
+
+    def at(self, text):
+        return gd.parse_now(text, TZ)
+
+    def test_pass_on_a_clean_morning(self):
+        r = gd.check(self.t, CFG, self.ps, [], [], self.at("2026-12-14 09:00"), 9e8)
+        self.assertEqual(r["verdict"], "PASS", r["blocks"])
+
+    def test_streak_and_cooldown_block(self):
+        r = gd.check(self.t, CFG, self.ps, [], [], self.at("2026-12-13 10:00"), 9e8)
+        self.assertEqual(r["verdict"], "BLOCK")
+        text = " ".join(r["blocks"])
+        self.assertIn("Verluste in Folge", text)
+        self.assertIn("Revenge", text)
+
+    def test_blocked_hours(self):
+        r = gd.check(self.t, CFG, self.ps, [], [], self.at("2026-12-14 14:30"), 9e8)
+        self.assertTrue(any("Gesperrte Zeit" in b for b in r["blocks"]))
+
+    def test_same_side_and_duplicate(self):
+        r = gd.check(self.t, CFG, self.ps, [{"symbol": "BTCUSDT", "side": "long"}], [], self.at("2026-12-14 09:00"), 9e8)
+        text = " ".join(r["blocks"])
+        self.assertIn("offene Position", text)
+        self.assertIn("gleiche Richtung", text)
+        self.assertIn("nicht nachkaufen".lower(), text.lower())
+
+    def test_no_stop_high_leverage_low_rr_thin_market(self):
+        t = dict(self.t, stop=None, leverage=25, reward_risk=1.0)
+        r = gd.check(t, CFG, self.ps, [], [], self.at("2026-12-14 09:00"), 1000)
+        text = " ".join(r["blocks"])
+        for w in ("Kein Stop", "Hebel", "Chance-Risiko", "Umsatz"):
+            self.assertIn(w, text)
+
+    def test_liquidation_too_close(self):
+        t = dict(self.t, liq_distance_pct=self.t["stop_distance_pct"] * 1.2)
+        r = gd.check(t, CFG, self.ps, [], [], self.at("2026-12-14 09:00"), 9e8)
+        self.assertTrue(any("Liquidation" in b for b in r["blocks"]))
+
+    def test_daily_loss_limit(self):
+        ps = self.ps + jr.normalize([{"symbol": "ETHUSDT", "side": "short", "opened": "2026-12-14T06:00:00Z",
+                                      "closed": "2026-12-14T07:00:00Z", "pnl": 25}])
+        loss = jr.normalize([{"symbol": "ETHUSDT", "side": "short", "opened": "2026-12-14T06:00:00Z",
+                              "closed": "2026-12-14T06:30:00Z", "pnl": -25}])
+        r = gd.check(self.t, CFG, sorted(self.ps + loss + ps[-1:], key=lambda p: p["closed"]), [], [],
+                     self.at("2026-12-14 11:00"), 9e8)
+        self.assertEqual(r["verdict"], "PASS", r["blocks"])   # 25 lost, 25 won, 10 at risk < 30
+        r = gd.check(self.t, CFG, sorted(self.ps + loss, key=lambda p: p["closed"]), [], [],
+                     self.at("2026-12-14 11:00"), 9e8)
+        self.assertTrue(any("Tageslimit" in b for b in r["blocks"]))   # 25 + 10 > 30
+
+    def test_overnight_window(self):
+        now = self.at("2026-12-14 23:30")
+        self.assertTrue(gd.in_window(now, "22:00-02:00"))
+        self.assertFalse(gd.in_window(now, "12:00-18:00"))
+
+
+class Workflow(unittest.TestCase):
+    """plan -> size -> guard -> ticket through the CLIs, in a temp project folder."""
+
+    def setUp(self):
+        self.old = os.getcwd()
+        self.dir = tempfile.mkdtemp()
+        os.chdir(self.dir)
+        os.makedirs("trader/crypto")
+
+    def tearDown(self):
+        os.chdir(self.old)
+        shutil.rmtree(self.dir)
+
+    def test_chain(self):
+        import ticket as tk
+        self.assertEqual(quiet(pl.main, ["BTCUSDT", "--side", "long", "--write"])[0], 0)
+        self.assertEqual(quiet(rp.main, ["--runs", "500", "--write"])[0], 0)
+        self.assertEqual(quiet(sz.main, ["--write"])[0], 0)
+        rc, out, _ = quiet(tk.main, ["show"])
+        self.assertEqual(rc, 1)
+        self.assertIn("NICHT BEREIT", out)
+        self.assertEqual(quiet(gd.main, ["--now", "2026-12-14 09:00"])[0], 0)
+        rc, out, _ = quiet(tk.main, ["show"])
+        self.assertEqual(rc, 0)
+        self.assertIn("Stop-Loss", out)
+        # a changed ticket is no longer ready
+        t = bx.load_json("ticket.json")
+        t["leverage"] += 1
+        bx.save_json("ticket.json", t)
+        self.assertEqual(quiet(tk.main, ["show"])[0], 1)
+
+    def test_alerts_from_ticket(self):
+        quiet(pl.main, ["BTCUSDT", "--side", "long", "--write"])
+        quiet(sz.main, ["--write"])
+        self.assertEqual(quiet(al.main, ["add", "--from-ticket"])[0], 0)
+        self.assertEqual(len(al.load()), 3)
+        rang = al.check(al.load(), {"BTCUSDT": 1.0})
+        self.assertEqual(len(rang), 2)   # below the stop and below the liquidation warning
+
+
+class Scanner(unittest.TestCase):
+    def test_breakout_found(self):
+        hits, errors = sc.scan(["BTCUSDT"], "1h", 48)
+        self.assertFalse(errors)
+        self.assertIn(("BTCUSDT", "breakout", "long"), [(h["symbol"], h["setup"], h["side"]) for h in hits])
+
+    def test_missing_symbol_is_reported(self):
+        hits, errors = sc.scan(["NOPEUSDT"], "1h", 48)
+        self.assertIn("NOPEUSDT", errors)
+
+
+class News(unittest.TestCase):
+    def test_coins_and_tags(self):
+        now = datetime.datetime(2026, 12, 13, 8, 0, tzinfo=datetime.timezone.utc)
+        out, errors = nw.collect(["BTC", "RENDER"], 12, now)
+        self.assertFalse(errors)
+        titles = [i["title"] for i in out]
+        self.assertIn("Bitcoin climbs as traders price in Fed rate cut", titles)
+        self.assertIn("Render Network token slides after unlock", titles)
+        self.assertIn("Exchange hack drains hot wallet", titles)        # risk tag, any coin
+        self.assertNotIn("NFT art sale breaks record", titles)
+        self.assertNotIn("Old story about Ether", titles)                # older than 12h
+
+
+if __name__ == "__main__":
+    unittest.main()

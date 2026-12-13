@@ -1,0 +1,33 @@
+{
+  "_comment": "Copy to trader/crypto/config.json and set account_usdt. Defaults come from a review of 290 real Bitunix positions: 5 liquidations without a stop cost 70% of all losses, trades under 1h lost, 1h-7d won, 12-18h was the worst window, revenge entries after a loss lost.",
+  "exchange": "bitunix",
+  "account_usdt": 1000,
+  "risk_per_trade_pct": 1.0,
+  "max_daily_loss_pct": 3.0,
+  "max_weekly_loss_pct": 6.0,
+  "max_trades_per_day": 3,
+  "max_consecutive_losses": 2,
+  "cooldown_after_loss_min": 60,
+  "max_open_positions": 1,
+  "max_same_side_positions": 1,
+  "max_leverage": 10,
+  "margin_mode": "isolated",
+  "maintenance_margin_pct": 0.5,
+  "max_margin_pct": 30,
+  "liq_buffer_x": 2.0,
+  "min_reward_risk": 2.0,
+  "require_stop": true,
+  "min_stop_pct": 0.4,
+  "max_stop_pct": 8.0,
+  "taker_fee_pct": 0.06,
+  "timezone": "Europe/Zurich",
+  "blocked_hours": [
+    "12:00-18:00"
+  ],
+  "default_interval": "15m",
+  "default_horizon_hours": 24,
+  "min_quote_vol_24h": 20000000,
+  "blocked_symbols": [],
+  "allow_long": true,
+  "allow_short": true
+}
