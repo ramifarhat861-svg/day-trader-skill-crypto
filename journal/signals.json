@@ -27,7 +27,10 @@
    "bar_t": 1797138000000,
    "interval": "1h",
    "sent_at": "2026-12-13T06:02+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 47323.19,
+   "r": -1.053,
+   "bars_held": 20
   },
   {
    "id": "ETHUSDT|breakout|long|1797138000000",
@@ -79,7 +82,10 @@
    "bar_t": 1797156000000,
    "interval": "1h",
    "sent_at": "2026-12-13T11:21+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 1459.98,
+   "r": -1.152,
+   "bars_held": 15
   },
   {
    "id": "SOLUSDT|pullback|short|1797163200000",
@@ -118,7 +124,10 @@
    "bar_t": 1797184800000,
    "interval": "1h",
    "sent_at": "2026-12-13T19:09+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 56.9389,
+   "r": 1.827,
+   "bars_held": 7
   },
   {
    "id": "SOLUSDT|pullback|short|1797195600000",
@@ -144,7 +153,10 @@
    "bar_t": 1797206400000,
    "interval": "1h",
    "sent_at": "2026-12-14T01:40+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 1460.1,
+   "r": -1.118,
+   "bars_held": 1
   },
   {
    "id": "SOLUSDT|pullback|short|1797206400000",
@@ -157,6 +169,32 @@
    "bar_t": 1797206400000,
    "interval": "1h",
    "sent_at": "2026-12-14T01:40+00:00",
+   "status": "open"
+  },
+  {
+   "id": "XRPUSDT|pullback|long|1797213600000",
+   "symbol": "XRPUSDT",
+   "setup": "pullback",
+   "side": "long",
+   "entry": 0.7881,
+   "stop": 0.777681,
+   "target": 0.808937,
+   "bar_t": 1797213600000,
+   "interval": "1h",
+   "sent_at": "2026-12-14T03:39+00:00",
+   "status": "open"
+  },
+  {
+   "id": "HYPEUSDT|pullback|long|1797213600000",
+   "symbol": "HYPEUSDT",
+   "setup": "pullback",
+   "side": "long",
+   "entry": 60.906,
+   "stop": 60.125,
+   "target": 62.4681,
+   "bar_t": 1797213600000,
+   "interval": "1h",
+   "sent_at": "2026-12-14T03:39+00:00",
    "status": "open"
   }
  ],
