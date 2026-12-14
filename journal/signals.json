@@ -123,7 +123,10 @@
    "bar_t": 1797170400000,
    "interval": "1h",
    "sent_at": "2026-12-13T15:07+00:00",
-   "status": "open"
+   "status": "time",
+   "exit": 57.58,
+   "r": -0.042,
+   "bars_held": 24
   },
   {
    "id": "SOLUSDT|pullback|short|1797184800000",
@@ -275,7 +278,20 @@
    "interval": "1h",
    "sent_at": "2026-12-14T14:56+00:00",
    "status": "open"
+  },
+  {
+   "id": "ETHUSDT|pullback|short|1797260400000",
+   "symbol": "ETHUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 1458.14,
+   "stop": 1492.7,
+   "target": 1389.02,
+   "bar_t": 1797260400000,
+   "interval": "1h",
+   "sent_at": "2026-12-14T16:39+00:00",
+   "status": "open"
   }
  ],
- "reviews": 0
+ "reviews": 1
 }
