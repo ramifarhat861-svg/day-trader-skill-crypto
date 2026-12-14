@@ -107,7 +107,10 @@
    "bar_t": 1797163200000,
    "interval": "1h",
    "sent_at": "2026-12-13T13:20+00:00",
-   "status": "open"
+   "status": "time",
+   "exit": 57.18,
+   "r": 0.186,
+   "bars_held": 24
   },
   {
    "id": "SOLUSDT|pullback|short|1797170400000",
@@ -213,7 +216,10 @@
    "bar_t": 1797213600000,
    "interval": "1h",
    "sent_at": "2026-12-14T03:39+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 62.4681,
+   "r": 1.907,
+   "bars_held": 10
   },
   {
    "id": "XRPUSDT|pullback|long|1797220800000",
@@ -242,6 +248,32 @@
    "bar_t": 1797238800000,
    "interval": "1h",
    "sent_at": "2026-12-14T10:55+00:00",
+   "status": "open"
+  },
+  {
+   "id": "SOLUSDT|pullback|short|1797253200000",
+   "symbol": "SOLUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 57.57,
+   "stop": 58.4,
+   "target": 55.91,
+   "bar_t": 1797253200000,
+   "interval": "1h",
+   "sent_at": "2026-12-14T14:56+00:00",
+   "status": "open"
+  },
+  {
+   "id": "HYPEUSDT|breakout|long|1797253200000",
+   "symbol": "HYPEUSDT",
+   "setup": "breakout",
+   "side": "long",
+   "entry": 62.732,
+   "stop": 60.4146,
+   "target": 67.3668,
+   "bar_t": 1797253200000,
+   "interval": "1h",
+   "sent_at": "2026-12-14T14:56+00:00",
    "status": "open"
   }
  ],
