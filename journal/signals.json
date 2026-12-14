@@ -264,7 +264,10 @@
    "bar_t": 1797253200000,
    "interval": "1h",
    "sent_at": "2026-12-14T14:56+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 55.91,
+   "r": 1.917,
+   "bars_held": 8
   },
   {
    "id": "HYPEUSDT|breakout|long|1797253200000",
@@ -303,6 +306,19 @@
    "bar_t": 1797267600000,
    "interval": "1h",
    "sent_at": "2026-12-14T18:20+00:00",
+   "status": "open"
+  },
+  {
+   "id": "ETHUSDT|breakdown|short|1797282000000",
+   "symbol": "ETHUSDT",
+   "setup": "breakdown",
+   "side": "short",
+   "entry": 1424.14,
+   "stop": 1477.44,
+   "target": 1317.54,
+   "bar_t": 1797282000000,
+   "interval": "1h",
+   "sent_at": "2026-12-14T22:04+00:00",
    "status": "open"
   }
  ],
