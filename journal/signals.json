@@ -196,6 +196,19 @@
    "interval": "1h",
    "sent_at": "2026-12-14T03:39+00:00",
    "status": "open"
+  },
+  {
+   "id": "XRPUSDT|pullback|long|1797220800000",
+   "symbol": "XRPUSDT",
+   "setup": "pullback",
+   "side": "long",
+   "entry": 0.7847,
+   "stop": 0.77765,
+   "target": 0.7988,
+   "bar_t": 1797220800000,
+   "interval": "1h",
+   "sent_at": "2026-12-14T05:50+00:00",
+   "status": "open"
   }
  ],
  "reviews": 0
