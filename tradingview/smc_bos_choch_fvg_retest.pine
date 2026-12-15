@@ -1,0 +1,149 @@
+//@version=6
+// SMC: BOS / CHoCH / FVG / Retest  (trader-crypto)
+// Two structures, like most SMC tools:
+//   swing    (big, default 10 candles each side): BOS / CHoCH, solid labels
+//   internal (small, default 3 candles each side): i-BOS / i-CHoCH, small labels, catches V-turns
+//   BOS    Break of Structure: close beyond the last swing in the trend's direction (continuation)
+//   CHoCH  Change of Character: the first close beyond a swing AGAINST the trend (possible turn)
+//   FVG    Fair Value Gap: a 3-candle gap (candle 1's high below candle 3's low, or the reverse)
+//   Retest price dips into an open FVG (or to the level just broken) and is rejected,
+//          closing back outside in the direction of the internal trend
+// Education and analysis only. Not financial advice.
+indicator("SMC: BOS / CHoCH / FVG / Retest", overlay = true, max_lines_count = 400, max_labels_count = 400, max_boxes_count = 300)
+
+lenS    = input.int(10, "Swing structure: candles each side", minval = 3)
+lenI    = input.int(3, "Internal structure: candles each side", minval = 1)
+showI   = input.bool(true, "Show internal structure (i-BOS / i-CHoCH)")
+fvgMin  = input.float(0.15, "Min FVG size (x ATR)", step = 0.05)
+showFvg = input.bool(true, "Show FVGs")
+showLvl = input.bool(true, "Retest of the broken level")
+
+atr = ta.atr(14)
+
+type Struct
+    float hi
+    int   hiBar
+    bool  hiBroken = true
+    float lo
+    int   loBar
+    bool  loBroken = true
+    int   trend    = 0
+    float level
+    int   levelDir = 0
+    int   levelBar
+
+// one structure: tracks the last swing high / low, draws BOS / CHoCH when a close breaks one
+f_struct(Struct s, int L, bool draw, bool internal) =>
+    ph = ta.pivothigh(high, L, L)
+    pl = ta.pivotlow(low, L, L)
+    if not na(ph)
+        s.hi       := ph
+        s.hiBar    := bar_index - L
+        s.hiBroken := false
+    if not na(pl)
+        s.lo       := pl
+        s.loBar    := bar_index - L
+        s.loBroken := false
+    bool choch = false
+    if not s.hiBroken and not na(s.hi) and close > s.hi
+        choch := s.trend == -1
+        if draw
+            col = choch ? color.orange : color.teal
+            txt = (internal ? "i-" : "") + (choch ? "CHoCH ▲" : "BOS ▲")
+            line.new(s.hiBar, s.hi, bar_index, s.hi, color = internal ? color.new(col, 30) : col, style = internal ? line.style_dotted : line.style_dashed, width = internal ? 1 : 2)
+            label.new(int(math.round((s.hiBar + bar_index) / 2.0)), s.hi, txt, style = internal ? label.style_none : label.style_label_down, color = col, textcolor = internal ? col : color.white, size = internal ? size.tiny : size.small)
+        s.trend    := 1
+        s.hiBroken := true
+        s.level    := s.hi
+        s.levelDir := 1
+        s.levelBar := bar_index
+    if not s.loBroken and not na(s.lo) and close < s.lo
+        choch := s.trend == 1
+        if draw
+            col = choch ? color.orange : color.purple
+            txt = (internal ? "i-" : "") + (choch ? "CHoCH ▼" : "BOS ▼")
+            line.new(s.loBar, s.lo, bar_index, s.lo, color = internal ? color.new(col, 30) : col, style = internal ? line.style_dotted : line.style_dashed, width = internal ? 1 : 2)
+            label.new(int(math.round((s.loBar + bar_index) / 2.0)), s.lo, txt, style = internal ? label.style_none : label.style_label_up, color = col, textcolor = internal ? col : color.white, size = internal ? size.tiny : size.small)
+        s.trend    := -1
+        s.loBroken := true
+        s.level    := s.lo
+        s.levelDir := -1
+        s.levelBar := bar_index
+    choch
+
+var swing    = Struct.new()
+var internal = Struct.new()
+swingChoch = f_struct(swing, lenS, true, false)
+intChoch   = f_struct(internal, lenI, showI, true)
+
+// fair value gaps
+type Gap
+    box   b
+    float top
+    float bot
+    int   dir
+    int   born
+    bool  used
+
+var gaps = array.new<Gap>()
+
+bullGap = low > high[2] and (low - high[2]) >= fvgMin * atr
+bearGap = high < low[2] and (low[2] - high) >= fvgMin * atr
+
+if showFvg and bullGap
+    bx = box.new(bar_index - 2, low, bar_index + 5, high[2], border_color = color.new(color.green, 50), bgcolor = color.new(color.green, 85), text = "FVG", text_color = color.new(color.green, 20), text_size = size.tiny, text_halign = text.align_right)
+    gaps.push(Gap.new(bx, low, high[2], 1, bar_index, false))
+if showFvg and bearGap
+    bx = box.new(bar_index - 2, low[2], bar_index + 5, high, border_color = color.new(color.red, 50), bgcolor = color.new(color.red, 85), text = "FVG", text_color = color.new(color.red, 20), text_size = size.tiny, text_halign = text.align_right)
+    gaps.push(Gap.new(bx, low[2], high, -1, bar_index, false))
+
+bool retestLong  = false
+bool retestShort = false
+t = internal.trend
+
+if gaps.size() > 0
+    for i = gaps.size() - 1 to 0
+        g = gaps.get(i)
+        filled = g.dir == 1 ? low <= g.bot : high >= g.top
+        if filled
+            box.set_right(g.b, bar_index)
+            box.set_bgcolor(g.b, color.new(color.gray, 92))
+            box.set_border_color(g.b, color.new(color.gray, 80))
+            gaps.remove(i)
+        else
+            box.set_right(g.b, bar_index + 5)
+            if not g.used and bar_index > g.born + 1
+                // a retest = price dips into the gap and is rejected: it closes back outside, in the trade's direction
+                if g.dir == 1 and t == 1 and low <= g.top and close > g.top and close > open
+                    g.used     := true
+                    retestLong := true
+                if g.dir == -1 and t == -1 and high >= g.bot and close < g.bot and close < open
+                    g.used      := true
+                    retestShort := true
+
+while gaps.size() > 40
+    gaps.shift()
+
+// retest of the level the internal structure just broke
+if showLvl and internal.levelDir == 1 and bar_index > internal.levelBar + 1
+    if low <= internal.level + 0.1 * atr and close > internal.level and close > open
+        retestLong := true
+        internal.levelDir := 0
+    else if close < internal.level - atr
+        internal.levelDir := 0
+if showLvl and internal.levelDir == -1 and bar_index > internal.levelBar + 1
+    if high >= internal.level - 0.1 * atr and close < internal.level and close < open
+        retestShort := true
+        internal.levelDir := 0
+    else if close > internal.level + atr
+        internal.levelDir := 0
+
+withSwing = (retestLong and swing.trend == 1) or (retestShort and swing.trend == -1)
+if retestLong
+    label.new(bar_index, low, withSwing ? "Retest Long\n(mit Trend)" : "Retest Long", style = label.style_label_up, color = withSwing ? color.new(color.green, 0) : color.new(color.green, 45), textcolor = color.white, size = size.small)
+if retestShort
+    label.new(bar_index, high, withSwing ? "Retest Short\n(mit Trend)" : "Retest Short", style = label.style_label_down, color = withSwing ? color.new(color.red, 0) : color.new(color.red, 45), textcolor = color.white, size = size.small)
+
+alertcondition(retestLong, "Retest Long", "SMC Retest Long on {{ticker}} {{interval}} at {{close}}")
+alertcondition(retestShort, "Retest Short", "SMC Retest Short on {{ticker}} {{interval}} at {{close}}")
+alertcondition(swingChoch or intChoch, "CHoCH", "SMC CHoCH on {{ticker}} {{interval}} at {{close}}")
