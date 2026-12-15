@@ -251,7 +251,10 @@
    "bar_t": 1797238800000,
    "interval": "1h",
    "sent_at": "2026-12-14T10:55+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 60.1222,
+   "r": -1.06,
+   "bars_held": 15
   },
   {
    "id": "SOLUSDT|pullback|short|1797253200000",
