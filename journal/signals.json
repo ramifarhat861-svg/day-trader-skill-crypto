@@ -280,7 +280,10 @@
    "bar_t": 1797253200000,
    "interval": "1h",
    "sent_at": "2026-12-14T14:56+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 60.4146,
+   "r": -1.032,
+   "bars_held": 9
   },
   {
    "id": "ETHUSDT|pullback|short|1797260400000",
@@ -293,7 +296,10 @@
    "bar_t": 1797260400000,
    "interval": "1h",
    "sent_at": "2026-12-14T16:39+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 1389.02,
+   "r": 1.949,
+   "bars_held": 7
   },
   {
    "id": "HYPEUSDT|pullback|long|1797267600000",
@@ -306,7 +312,10 @@
    "bar_t": 1797267600000,
    "interval": "1h",
    "sent_at": "2026-12-14T18:20+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 60.8302,
+   "r": -1.068,
+   "bars_held": 5
   },
   {
    "id": "ETHUSDT|breakdown|short|1797282000000",
