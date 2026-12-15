@@ -360,7 +360,10 @@
    "bar_t": 1797332400000,
    "interval": "1h",
    "sent_at": "2026-12-15T12:31+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 3719.36,
+   "r": -1.253,
+   "bars_held": 6
   },
   {
    "id": "XRPUSDT|pullback|short|1797332400000",
@@ -389,6 +392,32 @@
    "bar_t": 1797346800000,
    "interval": "1h",
    "sent_at": "2026-12-15T16:38+00:00",
+   "status": "open"
+  },
+  {
+   "id": "ETHUSDT|pullback|short|1797354000000",
+   "symbol": "ETHUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 1391.1,
+   "stop": 1415.06,
+   "target": 1343.18,
+   "bar_t": 1797354000000,
+   "interval": "1h",
+   "sent_at": "2026-12-15T18:20+00:00",
+   "status": "open"
+  },
+  {
+   "id": "XRPUSDT|pullback|short|1797354000000",
+   "symbol": "XRPUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 0.7469,
+   "stop": 0.763053,
+   "target": 0.714594,
+   "bar_t": 1797354000000,
+   "interval": "1h",
+   "sent_at": "2026-12-15T18:20+00:00",
    "status": "open"
   }
  ],
