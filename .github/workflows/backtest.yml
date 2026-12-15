@@ -14,6 +14,15 @@ on:
       risk_pct:
         description: "risk per trade in %"
         default: "0.5"
+      interval:
+        description: "entry candles: 15m or 1h"
+        default: "1h"
+      htf:
+        description: "trend filter timeframe, e.g. 1h (empty = none)"
+        default: ""
+      horizon:
+        description: "candles until a trade is closed at market"
+        default: "24"
 
 permissions:
   contents: read
@@ -33,7 +42,11 @@ jobs:
           BARS: ${{ inputs.bars }}
           SYMBOLS: ${{ inputs.symbols }}
           RISK: ${{ inputs.risk_pct }}
+          IV: ${{ inputs.interval }}
+          HTF: ${{ inputs.htf }}
+          HZ: ${{ inputs.horizon }}
         run: |
-          ARGS="--bars $BARS --risk-pct $RISK --md $GITHUB_STEP_SUMMARY"
+          ARGS="--bars $BARS --risk-pct $RISK --interval $IV --horizon $HZ --md $GITHUB_STEP_SUMMARY"
+          if [ -n "$HTF" ]; then ARGS="$ARGS --htf $HTF"; fi
           if [ -n "$SYMBOLS" ]; then ARGS="$ARGS --symbols $SYMBOLS"; fi
           python3 backtest.py $ARGS

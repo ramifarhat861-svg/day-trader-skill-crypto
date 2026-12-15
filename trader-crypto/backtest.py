@@ -31,8 +31,12 @@ import track as tr
 import watch as wt
 
 
-def run(symbols, cfg, bars_n=2000, interval="1h", lookback=48, horizon=24, fetch=None):
+def run(symbols, cfg, bars_n=2000, interval="1h", lookback=48, horizon=24, fetch=None, htf=None, fetch_htf=None):
+    """htf: a higher timeframe (e.g. "1h" for 15m entries). Then a signal counts only if the
+    higher timeframe's trend (quality.trend_dir on its last 200 CLOSED candles) points its way."""
     fetch = fetch or (lambda s: bx.klines(s, interval, bars_n))
+    htf_ms = bx.INTERVALS[htf] * 60000 if htf else 0
+    fetch_htf = fetch_htf or (lambda s: bx.klines(s, htf, max(300, int(bars_n * bx.INTERVALS[interval] / bx.INTERVALS[htf]) + 220)))
     tz = bx.zone(cfg.get("timezone", "Europe/Zurich"))
     step = datetime.timedelta(minutes=bx.INTERVALS[interval])
     signals, errors = [], {}
@@ -48,6 +52,13 @@ def run(symbols, cfg, bars_n=2000, interval="1h", lookback=48, horizon=24, fetch
         except bx.DataError as e:
             errors[sym] = str(e)
             continue
+        hbars = []
+        if htf:
+            try:
+                hbars = bx.session_bars(sym, fetch_htf(sym))
+            except bx.DataError as e:
+                errors[sym + " (" + htf + ")"] = str(e)
+                continue
         rules = bx.rules_for(cfg, sym)
         per_day = max(1, int(1440 / bx.INTERVALS[interval]))
         for i in range(200, len(bars) - 1):
@@ -59,6 +70,11 @@ def run(symbols, cfg, bars_n=2000, interval="1h", lookback=48, horizon=24, fetch
                 except (pl.PlanError, sz.SizeError):
                     continue
                 close_time = datetime.datetime.fromtimestamp(win[-1]["t"] / 1000, datetime.timezone.utc) + step
+                if htf:
+                    cutoff = win[-1]["t"] + int(step.total_seconds() * 1000)
+                    closed = [b for b in hbars if b["t"] + htf_ms <= cutoff][-200:]
+                    if len(closed) < 100 or ql.trend_dir(closed) != (1 if side == "long" else -1):
+                        continue
                 vol24 = sum(b["v"] for b in bars[max(0, i - per_day + 1):i + 1])
                 if wt.check_rules(sym, rules, close_time.astimezone(tz), vol24, t):
                     continue
@@ -92,6 +108,9 @@ def max_drawdown(rs):
     return round(dd, 2)
 
 
+HTF_NOTE = [""]
+
+
 def report(signals, interval, risk_pct, split=None):
     ms = bx.INTERVALS[interval] * 60000
     lines = []
@@ -105,11 +124,11 @@ def report(signals, interval, risk_pct, split=None):
         lines.append("%d Signale | Treffer %.1f%% | Ø %+.3fR | Summe %+.1fR (%+.1f%% Konto bei %.1f%% Risiko) | PF %s | max. Drawdown %.1fR"
                      % (st["n"], st["win_rate"], st["avg_r"], st["total_r"], st["total_r"] * risk_pct, risk_pct,
                         st["profit_factor"], max_drawdown([s["r"] for s in sig])))
-        lines.append("Ziel %d, Stop %d, nach 24 Kerzen geschlossen %d" % (st["targets"], st["stops"], st["timeouts"]))
+        lines.append("Ziel %d, Stop %d, nach Horizont geschlossen %d" % (st["targets"], st["stops"], st["timeouts"]))
     if signals:
         a = datetime.datetime.fromtimestamp(signals[0]["t"] / 1000, datetime.timezone.utc).strftime("%Y-%m-%d")
         b = datetime.datetime.fromtimestamp(signals[-1]["t"] / 1000, datetime.timezone.utc).strftime("%Y-%m-%d")
-        lines += ["# Backtest %s bis %s, %s-Kerzen" % (a, b, interval), ""]
+        lines += ["# Backtest %s bis %s, %s-Kerzen%s" % (a, b, interval, HTF_NOTE[0]), ""]
     block("Alle Signale (was aufs Handy gekommen wäre)", signals)
     block("Eine Position gleichzeitig (wie der Risiko-Wächter)", one_at_a_time(signals, ms))
     if split and len(signals) >= 10:
@@ -145,11 +164,15 @@ def main(argv=None):
     ap.add_argument("--split", type=float, default=0.5)
     ap.add_argument("--md")
     ap.add_argument("--only", choices=["green", "orange", "red"], help="report only signals of this colour")
+    ap.add_argument("--htf", help="higher-timeframe trend filter, e.g. 1h for 15m entries")
+    ap.add_argument("--horizon", type=int, default=24, help="candles until a signal is closed at market")
     a = ap.parse_args(argv)
     cfg = bx.load_config()
     cfg["risk_per_trade_pct"] = a.risk_pct
     syms = [bx.norm_symbol(s) for s in a.symbols.split(",")] if a.symbols else wt.DEFAULT_SYMBOLS + wt.MAJORS
-    signals, errors = run(syms, cfg, a.bars, a.interval)
+    signals, errors = run(syms, cfg, a.bars, a.interval, horizon=a.horizon, htf=a.htf)
+    if a.htf:
+        HTF_NOTE[0] = ", nur in Richtung des %s-Trends, Horizont %d Kerzen" % (a.htf, a.horizon)
     if a.only:
         signals = [x for x in signals if x.get("color") == a.only]
     text = report(signals, a.interval, a.risk_pct, a.split)

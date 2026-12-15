@@ -617,3 +617,13 @@ class Ampel(unittest.TestCase):
         sig, _ = bt.run(["BTCUSDT", "ETHUSDT"], CFG, bars_n=1000)
         self.assertTrue({s["color"] for s in sig} <= {"green", "orange", "red"})
         self.assertIn("Nach Ampel", bt.report(sig, "1h", 0.5))
+
+
+class MultiTimeframe(unittest.TestCase):
+    def test_15m_entries_with_1h_trend_filter(self):
+        import backtest as bt
+        all_sig, _ = bt.run(["BTCUSDT"], CFG, bars_n=1000, interval="15m")
+        f_sig, errors = bt.run(["BTCUSDT"], CFG, bars_n=1000, interval="15m", htf="1h")
+        self.assertFalse(errors)
+        self.assertLess(len(f_sig), len(all_sig))          # the filter removes trades against the 1h trend
+        self.assertTrue({s["t"] for s in f_sig} <= {s["t"] for s in all_sig})
