@@ -344,7 +344,10 @@
    "bar_t": 1797325200000,
    "interval": "1h",
    "sent_at": "2026-12-15T10:48+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 56.0954,
+   "r": -1.122,
+   "bars_held": 3
   },
   {
    "id": "XAUUSDT|pullback|short|1797332400000",
@@ -370,7 +373,10 @@
    "bar_t": 1797332400000,
    "interval": "1h",
    "sent_at": "2026-12-15T12:31+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 0.753494,
+   "r": -1.187,
+   "bars_held": 1
   }
  ],
  "reviews": 1
