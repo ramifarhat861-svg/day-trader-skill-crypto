@@ -85,7 +85,8 @@ def record(state, hits, now_iso):
             continue
         s = {"id": sig_id(h), "symbol": h["symbol"], "setup": h["setup"], "side": h["side"],
              "entry": h["entry"], "stop": h["stop"], "target": h["target"], "bar_t": h["bar_t"],
-             "interval": h.get("interval", "1h"), "sent_at": now_iso, "status": "open"}
+             "interval": h.get("interval", "1h"), "sent_at": now_iso, "status": "open",
+             "color": h.get("color")}
         if s["id"] not in have:
             state["signals"].append(s)
             have.add(s["id"])
@@ -170,6 +171,8 @@ def review_text(state, last_n=REVIEW_EVERY):
             st["n"], st["win_rate"], st["avg_r"], st["total_r"], st["profit_factor"], st["targets"], st["stops"], st["timeouts"])
     lines += ["Letzte %d: %s" % (len(batch), fmt(st_b)), "Gesamt: %s" % fmt(st_all), ""]
     lines.append("Bei 0.5%% Risiko pro Trade entspricht %+.2fR ungefähr %+.1f%% Konto." % (st_all.get("total_r", 0), 0.5 * st_all.get("total_r", 0)))
+    lines += ["", "## Nach Ampel"]
+    lines += ["- %s: %s" % (k, fmt(v)) for k, v in groups([x for x in settled if x.get("color")], lambda s: s["color"])]
     lines += ["", "## Nach Setup"]
     lines += ["- %s: %s" % (k, fmt(v)) for k, v in groups(settled, lambda s: "%s %s" % (s["setup"], s["side"]))]
     lines += ["", "## Nach Coin"]

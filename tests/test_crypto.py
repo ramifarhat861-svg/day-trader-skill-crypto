@@ -555,3 +555,65 @@ class Backtest(unittest.TestCase):
         text = bt.report(sig, "1h", 0.5)
         self.assertIn("Eine Position gleichzeitig", text)
         self.assertEqual(bt.max_drawdown([1, -1, -1, 2, -3]), -3.0)
+
+
+class Ampel(unittest.TestCase):
+    """quality.py: green / orange / red from trend, market and stop room."""
+
+    def setUp(self):
+        import quality as ql
+        self.ql = ql
+
+    def trend_bars(self, up=True, n=200, noise=0.0):
+        out, px = [], 100.0
+        for i in range(n):
+            px *= 1.002 if up else 0.998
+            out.append({"t": i, "o": px, "h": px * (1 + 0.003 + noise), "l": px * (1 - 0.003 - noise), "c": px, "v": 1})
+        return out
+
+    def test_green_with_trend_market_and_room(self):
+        up = self.trend_bars(True)
+        e = up[-1]["c"]
+        g = self.ql.grade("ETHUSDT", "long", up, e, e * 0.97, btc_bars=self.trend_bars(True))
+        self.assertEqual((g["color"], g["score"]), ("green", 3))
+        self.assertEqual(self.ql.why_not(g["checks"]), "")
+
+    def test_red_against_trend_and_tight_stop(self):
+        up = self.trend_bars(True)
+        e = up[-1]["c"]
+        g = self.ql.grade("ETHUSDT", "short", up, e, e * 1.0005, btc_bars=self.trend_bars(True))
+        self.assertEqual(g["color"], "red")
+        self.assertIn("gegen den Trend", self.ql.why_not(g["checks"]))
+        self.assertIn("Stop sehr eng", self.ql.why_not(g["checks"]))
+
+    def test_orange_when_btc_disagrees(self):
+        up = self.trend_bars(True)
+        e = up[-1]["c"]
+        g = self.ql.grade("SOLUSDT", "long", up, e, e * 0.97, btc_bars=self.trend_bars(False))
+        self.assertEqual(g["color"], "orange")
+        self.assertEqual(self.ql.why_not(g["checks"]), "BTC/Markt dagegen")
+
+    def test_gold_uses_its_own_slope(self):
+        up = self.trend_bars(True)
+        e = up[-1]["c"]
+        g = self.ql.grade("XAUUSDT", "long", up, e, e * 0.97, btc_bars=self.trend_bars(False))
+        self.assertTrue(g["checks"]["btc"])
+
+    def test_message_puts_green_first_and_explains(self):
+        import watch as wt
+        hits = [{"symbol": "ETHUSDT", "side": "short", "setup": "pullback", "entry": 1, "stop": 1.1, "target": 0.8,
+                 "qty": 1, "leverage": 2, "max_loss": 5, "allowed_now": True, "color": "red",
+                 "dot": self.ql.DOTS["red"], "against": "gegen den Trend, Stop sehr eng"},
+                {"symbol": "BTCUSDT", "side": "long", "setup": "pullback", "entry": 1, "stop": 0.9, "target": 1.2,
+                 "qty": 1, "leverage": 2, "max_loss": 5, "allowed_now": True, "color": "green",
+                 "dot": self.ql.DOTS["green"], "against": ""}]
+        title, body = wt.message({"hits": hits})
+        self.assertTrue(body.startswith(self.ql.DOTS["green"] + " BTC LONG"))
+        self.assertIn("dagegen: gegen den Trend", body)
+        self.assertIn("Nur Grün traden", body)
+
+    def test_backtest_reports_colours(self):
+        import backtest as bt
+        sig, _ = bt.run(["BTCUSDT", "ETHUSDT"], CFG, bars_n=1000)
+        self.assertTrue({s["color"] for s in sig} <= {"green", "orange", "red"})
+        self.assertIn("Nach Ampel", bt.report(sig, "1h", 0.5))

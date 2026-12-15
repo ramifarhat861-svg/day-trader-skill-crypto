@@ -24,6 +24,7 @@ import sys
 
 import bitunix as bx
 import plan as pl
+import quality as ql
 import scan as sc
 import size as sz
 import track as tr
@@ -35,6 +36,12 @@ def run(symbols, cfg, bars_n=2000, interval="1h", lookback=48, horizon=24, fetch
     tz = bx.zone(cfg.get("timezone", "Europe/Zurich"))
     step = datetime.timedelta(minutes=bx.INTERVALS[interval])
     signals, errors = [], {}
+    btc, btc_idx = [], {}
+    try:
+        btc = fetch("BTCUSDT")
+        btc_idx = {b["t"]: i for i, b in enumerate(btc)}
+    except bx.DataError as e:
+        errors["BTCUSDT (Ampel)"] = str(e)
     for sym in symbols:
         try:
             bars = bx.session_bars(sym, fetch(sym))
@@ -58,8 +65,11 @@ def run(symbols, cfg, bars_n=2000, interval="1h", lookback=48, horizon=24, fetch
                 res = tr.outcome(side, p["entry"], p["stop"], p["target"], bars[i + 1:], horizon)
                 if not res:
                     continue
+                j = btc_idx.get(win[-1]["t"])
+                bw = btc[max(0, j - 199):j + 1] if j is not None else None
+                g = ql.grade(sym, side, win, p["entry"], p["stop"], bw)
                 signals.append({"symbol": sym, "setup": name, "side": side, "t": win[-1]["t"],
-                                "status": res[0], "r": res[2], "bars_held": res[3]})
+                                "status": res[0], "r": res[2], "bars_held": res[3], "color": g["color"]})
     signals.sort(key=lambda s: s["t"])
     return signals, errors
 
@@ -106,6 +116,17 @@ def report(signals, interval, risk_pct, split=None):
         k = int(len(signals) * split)
         block("Erste Hälfte", signals[:k])
         block("Zweite Hälfte", signals[k:])
+    k = int(len(signals) * (split or 0.5))
+    lines += ["", "## Nach Ampel (erste Hälfte | zweite Hälfte)"]
+    for col in ("green", "orange", "red"):
+        a1 = tr.stats([s for s in signals[:k] if s.get("color") == col])
+        a2 = tr.stats([s for s in signals[k:] if s.get("color") == col])
+        one = tr.stats(one_at_a_time([s for s in signals if s.get("color") == col], ms))
+
+        def f(st):
+            return "%d, Ø %+.2fR, Treffer %.0f%%" % (st["n"], st["avg_r"], st["win_rate"]) if st["n"] else "0"
+        lines.append("- %s %s: %s | %s | eine Position gleichzeitig: %s, Summe %+.1fR" % (
+            ql.DOTS[col], col, f(a1), f(a2), f(one), one.get("total_r", 0)))
     for title, key in (("Nach Setup", lambda s: "%s %s" % (s["setup"], s["side"])), ("Nach Coin", lambda s: s["symbol"])):
         lines += ["", "## " + title]
         for k, st in tr.groups(signals, key):
@@ -123,11 +144,14 @@ def main(argv=None):
     ap.add_argument("--risk-pct", type=float, default=0.5)
     ap.add_argument("--split", type=float, default=0.5)
     ap.add_argument("--md")
+    ap.add_argument("--only", choices=["green", "orange", "red"], help="report only signals of this colour")
     a = ap.parse_args(argv)
     cfg = bx.load_config()
     cfg["risk_per_trade_pct"] = a.risk_pct
     syms = [bx.norm_symbol(s) for s in a.symbols.split(",")] if a.symbols else wt.DEFAULT_SYMBOLS + wt.MAJORS
     signals, errors = run(syms, cfg, a.bars, a.interval)
+    if a.only:
+        signals = [x for x in signals if x.get("color") == a.only]
     text = report(signals, a.interval, a.risk_pct, a.split)
     if errors:
         text += "\n\nFehler: " + "; ".join("%s: %s" % kv for kv in errors.items())

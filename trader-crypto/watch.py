@@ -33,6 +33,7 @@ import urllib.request
 import bitunix as bx
 import guard as gd
 import plan as pl
+import quality as ql
 import scan as sc
 import size as sz
 import track as tr
@@ -79,6 +80,10 @@ def watch(symbols, cfg, interval="1h", lookback=48, account=None, now=None, fres
         vols = {}
         print("Hinweis: Umsätze nicht geladen (%s)" % e, file=sys.stderr)
     hits, errors = [], {}
+    try:
+        btc = bx.klines("BTCUSDT", interval, 200)
+    except bx.DataError:
+        btc = None
     for sym in symbols:
         try:
             bars = bx.session_bars(sym, bx.klines(sym, interval, 200))
@@ -98,36 +103,47 @@ def watch(symbols, cfg, interval="1h", lookback=48, account=None, now=None, fres
                 continue
             rules = bx.rules_for(cfg, sym)
             blocks = check_rules(sym, rules, now_local, vols.get(sym), t)
+            g = ql.grade(sym, side, bars, p["entry"], p["stop"], btc)
             hits.append({"symbol": sym, "setup": name, "side": side, "why": why,
                          "entry": p["entry"], "stop": p["stop"], "target": p["target"],
                          "qty": t["qty"], "leverage": t["leverage"], "liq_est": t["liq_price_est"],
                          "max_loss": t["max_loss_usdt"], "gain": t["gain_at_target_usdt"],
                          "bar": p["last_bar"], "bar_t": bars[-1]["t"], "interval": interval,
+                         "color": g["color"], "dot": g["dot"], "against": ql.why_not(g["checks"]),
                          "allowed_now": not blocks, "blocks": blocks})
     return {"checked_at": now_local.strftime("%Y-%m-%d %H:%M %Z"), "hits": hits, "errors": errors}
 
 
+ORDER = {"green": 0, "orange": 1, "red": 2}
+
+
 def line(h):
     coin = h["symbol"].replace("USDT", "")
-    return "%s %s (%s) Einstieg %s | Stop %s | Ziel %s | %s Stk, %dx, Risiko %.0f USDT" % (
-        coin, h["side"].upper(), h["setup"], h["entry"], h["stop"], h["target"], h["qty"], h["leverage"], h["max_loss"])
+    txt = "%s %s %s (%s) Einstieg %s | Stop %s | Ziel %s | %s Stk, %dx, Risiko %.0f USDT" % (
+        h.get("dot", ""), coin, h["side"].upper(), h["setup"], h["entry"], h["stop"], h["target"], h["qty"],
+        h["leverage"], h["max_loss"])
+    if h.get("against"):
+        txt += " | dagegen: %s" % h["against"]
+    return txt.strip()
 
 
 def message(res, limit=3):
-    ok = [h for h in res["hits"] if h["allowed_now"]]
+    ok = sorted((h for h in res["hits"] if h["allowed_now"]), key=lambda h: ORDER.get(h.get("color"), 3))
     if not ok:
         return None, None
-    title = "Einstieg: " + ", ".join("%s %s" % (h["symbol"].replace("USDT", ""), h["side"].upper()) for h in ok[:limit])
+    title = "Einstieg: " + ", ".join("%s %s %s" % (h.get("dot", ""), h["symbol"].replace("USDT", ""), h["side"].upper())
+                                     for h in ok[:limit])
     body = "\n".join(line(h) for h in ok[:limit])
     if len(ok) > limit:
         body += "\n+%d weitere" % (len(ok) - limit)
-    body += "\nVor dem Trade: Claude den vollen Check machen lassen. Keine Anlageberatung."
+    body += "\n\U0001F7E2 alles passt | \U0001F7E0 eins dagegen | \U0001F534 zwei+ dagegen. Nur Grün traden."
+    body += "\nKeine Anlageberatung."
     return title, body
 
 
 def send_ntfy(topic, title, body, server="https://ntfy.sh"):
     req = urllib.request.Request("%s/%s" % (server.rstrip("/"), topic), data=body.encode("utf-8"), method="POST",
-                                 headers={"Title": title.encode("utf-8").decode("latin-1", "replace"),
+                                 headers={"Title": "".join(ch for ch in title if ord(ch) < 256).replace("  ", " "),
                                           "Tags": "chart_with_upwards_trend", "Priority": "high"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return r.status
