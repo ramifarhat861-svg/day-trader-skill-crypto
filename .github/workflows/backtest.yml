@@ -18,6 +18,10 @@ on:
         description: "compare the entry filters (trend, MACD, RSI, FVG, 200W) side by side"
         type: boolean
         default: false
+      reject:
+        description: "test the 15m daily open + EMA50 rejection (bars = 15m candles, e.g. 12000)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,7 +29,7 @@ permissions:
 jobs:
   backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,8 +42,10 @@ jobs:
           SYMBOLS: ${{ inputs.symbols }}
           RISK: ${{ inputs.risk_pct }}
           COMPARE: ${{ inputs.compare }}
+          REJECT: ${{ inputs.reject }}
         run: |
           ARGS="--bars $BARS --risk-pct $RISK --md $GITHUB_STEP_SUMMARY"
           if [ -n "$SYMBOLS" ]; then ARGS="$ARGS --symbols $SYMBOLS"; fi
           if [ "$COMPARE" = "true" ]; then ARGS="$ARGS --compare"; fi
+          if [ "$REJECT" = "true" ]; then ARGS="$ARGS --reject"; fi
           python3 backtest.py $ARGS

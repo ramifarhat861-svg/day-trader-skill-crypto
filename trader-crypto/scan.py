@@ -161,6 +161,46 @@ def check_filters(side, setup_bars, history, f, interval="1h", weekly=None):
     return bad
 
 
+# ---------- daily open rejection (15m) ----------
+# Price runs into the daily open (00:00 UTC, the TradingView daily open line)
+# where the 15m EMA50 sits close by, wicks through both and closes back on the
+# other side: a rejection. Short in a downtrend, long in an uptrend.
+DAY_MS = 86400000
+REJECT_INTERVAL = "15m"
+
+
+def daily_open(bars):
+    """Open of the first candle of the last candle's UTC day, or None."""
+    day = bars[-1]["t"] // DAY_MS * DAY_MS
+    for b in reversed(bars):
+        if b["t"] < day:
+            return None
+        if b["t"] == day:
+            return b["o"]
+    return None
+
+
+def reject_setup(bars, near_atr=0.6):
+    """[('dailyopen', side, why)] if the last candle rejects the daily open + EMA50 zone."""
+    if len(bars) < 60:
+        return []
+    last, prev = bars[-1], bars[-2]
+    do = daily_open(bars)
+    if do is None or last["t"] % DAY_MS == 0:
+        return []
+    closes = [b["c"] for b in bars]
+    e50 = bx.ema(closes, 50)[-1]
+    a = bx.atr(bars, 14) or 0
+    if not a or abs(do - e50) > near_atr * a:
+        return []
+    top, bot = max(do, e50), min(do, e50)
+    if last["h"] >= top and last["c"] < bot and prev["c"] < top:
+        return [("dailyopen", "short", "Ablehnung an Daily Open %.6g + EMA50 %.6g, Docht %.6g, Schluss %.6g" % (do, e50, last["h"], last["c"]))]
+    if last["l"] <= bot and last["c"] > top and prev["c"] > bot:
+        return [("dailyopen", "long", "Ablehnung an Daily Open %.6g + EMA50 %.6g, Docht %.6g, Schluss %.6g" % (do, e50, last["l"], last["c"]))]
+    return []
+
+
 def load_bars(symbol, interval, f):
     """Candles for setups and filters, plus weekly candles if the 200-week filter is on."""
     n = HISTORY_BARS if f.get("trend_tf") else SETUP_BARS
