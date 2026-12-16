@@ -594,6 +594,32 @@
    "interval": "1h",
    "sent_at": "2026-12-16T07:57+00:00",
    "status": "open"
+  },
+  {
+   "id": "SOLUSDT|pullback|short|1797404400000",
+   "symbol": "SOLUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 55.71,
+   "stop": 56.3267,
+   "target": 54.4766,
+   "bar_t": 1797404400000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T08:56+00:00",
+   "status": "open"
+  },
+  {
+   "id": "XRPUSDT|pullback|short|1797404400000",
+   "symbol": "XRPUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 0.7443,
+   "stop": 0.756293,
+   "target": 0.720314,
+   "bar_t": 1797404400000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T08:56+00:00",
+   "status": "open"
   }
  ],
  "reviews": 1
