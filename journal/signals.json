@@ -573,7 +573,10 @@
    "bar_t": 1797397200000,
    "interval": "1h",
    "sent_at": "2026-12-16T06:54+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 54.5077,
+   "r": 1.894,
+   "bars_held": 9
   },
   {
    "id": "LINKUSDT|pullback|short|1797397200000",
@@ -612,7 +615,10 @@
    "bar_t": 1797404400000,
    "interval": "1h",
    "sent_at": "2026-12-16T08:56+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 54.4766,
+   "r": 1.892,
+   "bars_held": 7
   },
   {
    "id": "XRPUSDT|pullback|short|1797404400000",
@@ -707,7 +713,46 @@
    "interval": "1h",
    "sent_at": "2026-12-16T14:51+00:00",
    "status": "open"
+  },
+  {
+   "id": "ETHUSDT|breakdown|short|1797429600000",
+   "symbol": "ETHUSDT",
+   "setup": "breakdown",
+   "side": "short",
+   "entry": 1337.96,
+   "stop": 1417.68,
+   "target": 1178.51,
+   "bar_t": 1797429600000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T15:41+00:00",
+   "status": "open"
+  },
+  {
+   "id": "SOLUSDT|breakdown|short|1797429600000",
+   "symbol": "SOLUSDT",
+   "setup": "breakdown",
+   "side": "short",
+   "entry": 54.43,
+   "stop": 56.3127,
+   "target": 50.6646,
+   "bar_t": 1797429600000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T15:41+00:00",
+   "status": "open"
+  },
+  {
+   "id": "XRPUSDT|breakdown|short|1797429600000",
+   "symbol": "XRPUSDT",
+   "setup": "breakdown",
+   "side": "short",
+   "entry": 0.7274,
+   "stop": 0.751187,
+   "target": 0.679826,
+   "bar_t": 1797429600000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T15:41+00:00",
+   "status": "open"
   }
  ],
- "reviews": 1
+ "reviews": 2
 }
