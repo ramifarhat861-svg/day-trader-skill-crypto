@@ -554,7 +554,10 @@
    "bar_t": 1797397200000,
    "interval": "1h",
    "sent_at": "2026-12-16T06:54+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 1380.81,
+   "r": 1.861,
+   "bars_held": 3
   },
   {
    "id": "SOLUSDT|pullback|short|1797397200000",
@@ -619,6 +622,19 @@
    "bar_t": 1797404400000,
    "interval": "1h",
    "sent_at": "2026-12-16T08:56+00:00",
+   "status": "open"
+  },
+  {
+   "id": "LINKUSDT|pullback|short|1797408000000",
+   "symbol": "LINKUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 6.966,
+   "stop": 7.09954,
+   "target": 6.69891,
+   "bar_t": 1797408000000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T09:52+00:00",
    "status": "open"
   }
  ],
