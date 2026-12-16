@@ -451,6 +451,32 @@
    "interval": "1h",
    "sent_at": "2026-12-16T00:14+00:00",
    "status": "open"
+  },
+  {
+   "id": "ETHUSDT|pullback|short|1797379200000",
+   "symbol": "ETHUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 1388.96,
+   "stop": 1425.71,
+   "target": 1315.46,
+   "bar_t": 1797379200000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T01:59+00:00",
+   "status": "open"
+  },
+  {
+   "id": "LINKUSDT|pullback|short|1797379200000",
+   "symbol": "LINKUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 6.942,
+   "stop": 7.20666,
+   "target": 6.41269,
+   "bar_t": 1797379200000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T01:59+00:00",
+   "status": "open"
   }
  ],
  "reviews": 1
