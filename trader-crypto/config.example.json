@@ -36,6 +36,14 @@
     "fvg": true,
     "w200": true
   },
+  "dailyopen": {
+    "_why": "15m Ablehnung an Daily Open + EMA50. Backtest 12000 x 15m, 14 Märkte (Dez 2026): ohne Filter 37%, -0.19R; mit Trend 4h + MACD + RSI 43%, +0.00R (Shorts 48%, +25R; Longs 34%, -25R). Darum aus.",
+    "on": false,
+    "trend_tf": "4h",
+    "macd": true,
+    "rsi": true,
+    "near_atr": 0.6
+  },
   "profiles": {
     "crypto": {},
     "metals": {

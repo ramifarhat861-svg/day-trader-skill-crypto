@@ -16,6 +16,8 @@ For each market (your list + established altcoins):
      against it, plus the confirmations switched on in config "entry_filters"
   3. a plan: swing stop, 2R target (plan.py), and the size for your account:
      1% risk, leverage by liquidation (size.py)
+  3b. every 15 minutes (with --every-15m and config "dailyopen" on): the
+     daily open + EMA50 rejection on 15m candles, with the 4h trend
   4. the time and market rules of its asset class (blocked hours, gold's
      market hours and the 3 hours before the Friday close, 24h volume, stop
      distance). Only setups that pass are sent.
@@ -72,7 +74,40 @@ def check_rules(sym, rules, now_local, quote_vol, ticket):
     return blocks
 
 
-def watch(symbols, cfg, interval="1h", lookback=48, account=None, now=None, fresh_only=True):
+def dailyopen_hits(symbols, cfg, now_local, vols, account=None):
+    """The 15m daily open + EMA50 rejection on the last closed 15m candle (config "dailyopen")."""
+    d = cfg.get("dailyopen") or {}
+    iv = sc.REJECT_INTERVAL
+    f = dict(sc.FILTER_DEFAULTS, trend_tf=d.get("trend_tf", "4h"), macd=bool(d.get("macd")), rsi=bool(d.get("rsi")))
+    hits, errors = [], {}
+    for sym in symbols:
+        try:
+            history = bx.session_bars(sym, bx.klines(sym, iv, sc.HISTORY_BARS))
+        except bx.DataError as e:
+            errors[sym] = str(e)
+            continue
+        bars = history[-sc.SETUP_BARS:]
+        for name, side, why in sc.reject_setup(bars, d.get("near_atr", 0.6)):
+            if sc.check_filters(side, bars, history, f, iv):
+                continue
+            try:
+                p = pl.make_plan(bars, side, cfg=cfg, symbol=sym, interval=iv)
+                t = sz.size(p, cfg, account)
+            except (pl.PlanError, sz.SizeError) as e:
+                errors[sym] = str(e)
+                continue
+            blocks = check_rules(sym, bx.rules_for(cfg, sym), now_local, vols.get(sym), t)
+            hits.append({"symbol": sym, "setup": name, "side": side, "why": why,
+                         "entry": p["entry"], "stop": p["stop"], "target": p["target"],
+                         "qty": t["qty"], "leverage": t["leverage"], "liq_est": t["liq_price_est"],
+                         "max_loss": t["max_loss_usdt"], "gain": t["gain_at_target_usdt"],
+                         "bar": p["last_bar"], "bar_t": bars[-1]["t"], "interval": iv,
+                         "allowed_now": not blocks, "blocks": blocks})
+    return hits, errors
+
+
+def watch(symbols, cfg, interval="1h", lookback=48, account=None, now=None, fresh_only=True,
+          hourly=True, dailyopen=None):
     tz = bx.zone(cfg.get("timezone", "Europe/Zurich"))
     now_local = (now or datetime.datetime.now(datetime.timezone.utc)).astimezone(tz)
     try:
@@ -82,7 +117,11 @@ def watch(symbols, cfg, interval="1h", lookback=48, account=None, now=None, fres
         print("Hinweis: Umsätze nicht geladen (%s)" % e, file=sys.stderr)
     f = sc.filters_from(cfg)
     hits, errors = [], {}
-    for sym in symbols:
+    if dailyopen is None:
+        dailyopen = bool((cfg.get("dailyopen") or {}).get("on"))
+    if dailyopen:
+        hits, errors = dailyopen_hits(symbols, cfg, now_local, vols, account)
+    for sym in (symbols if hourly else []):
         try:
             history, weekly = sc.load_bars(sym, interval, f)
         except bx.DataError as e:
@@ -152,6 +191,8 @@ def main(argv=None):
                     help="risk per trade in %% of the account (default config, env RISK_PCT)")
     ap.add_argument("--track", action="store_true", help="record signals in journal/, settle them, review every 15")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--every-15m", action="store_true",
+                    help="called every 15 minutes: the 1h scan only runs in the first 15 minutes of the hour")
     a = ap.parse_args(argv)
     cfg = bx.load_config()
     if os.environ.get("ACCOUNT_USDT"):
@@ -161,7 +202,10 @@ def main(argv=None):
     syms = [bx.norm_symbol(s) for s in a.symbols.split(",")] if a.symbols else list(DEFAULT_SYMBOLS)
     if not a.no_majors:
         syms += [s for s in MAJORS if s not in syms]
-    res = watch(syms, cfg, a.interval, account=a.account, fresh_only=not a.all)
+    hourly = True
+    if a.every_15m:
+        hourly = datetime.datetime.now(datetime.timezone.utc).minute < 15
+    res = watch(syms, cfg, a.interval, account=a.account, fresh_only=not a.all, hourly=hourly)
     if a.json:
         print(json.dumps(res, indent=2, ensure_ascii=False))
     else:

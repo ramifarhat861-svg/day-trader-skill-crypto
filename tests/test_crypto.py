@@ -635,3 +635,36 @@ class Backtest(unittest.TestCase):
         text = bt.report(sig, "1h", 0.5)
         self.assertIn("Eine Position gleichzeitig", text)
         self.assertEqual(bt.max_drawdown([1, -1, -1, 2, -3]), -3.0)
+
+
+class DailyOpenReject(unittest.TestCase):
+    """15m: a wick through the daily open + EMA50 that closes back below (short) / above (long)."""
+
+    def day(self, closes, last):
+        t0 = 1797379200000 - 100 * 900000            # 100 candles before 2026-12-16 00:00 UTC
+        b = [{"t": t0 + i * 900000, "o": c, "h": c + 20, "l": c - 20, "c": c, "v": 1.0} for i, c in enumerate(closes)]
+        b.append(dict(last, t=t0 + len(closes) * 900000))
+        return b
+
+    def test_short_rejection(self):
+        closes = [100.0] * 100 + [100.0] + [95.0] * 30    # day opens at 100, EMA50 drifts toward 98
+        b = self.day(closes, {"o": 96, "h": 101, "l": 95, "c": 96, "v": 1.0})
+        self.assertEqual(sc.daily_open(b), 100.0)
+        hits = sc.reject_setup(b, near_atr=5)
+        self.assertEqual([h[:2] for h in hits], [("dailyopen", "short")])
+
+    def test_no_rejection_without_close_back(self):
+        closes = [100.0] * 100 + [100.0] + [95.0] * 30
+        b = self.day(closes, {"o": 96, "h": 101, "l": 95, "c": 100.5, "v": 1.0})
+        self.assertEqual(sc.reject_setup(b, near_atr=5), [])
+
+    def test_long_rejection(self):
+        closes = [100.0] * 100 + [100.0] + [105.0] * 30
+        b = self.day(closes, {"o": 104, "h": 105, "l": 99, "c": 104, "v": 1.0})
+        self.assertEqual([h[:2] for h in sc.reject_setup(b, near_atr=5)], [("dailyopen", "long")])
+
+    def test_lines_too_far_apart(self):
+        closes = [100.0] * 100 + [100.0] + [95.0] * 30
+        b = self.day(closes, {"o": 96, "h": 101, "l": 95, "c": 96, "v": 1.0})
+        self.assertEqual(sc.reject_setup(b, near_atr=0.01), [])
+

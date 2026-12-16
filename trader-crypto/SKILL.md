@@ -79,6 +79,15 @@ Backtest (Dec 2026, 3000 x 1h, 14 markets): no filter 36% hits, -0.12R a signal;
 all five 52%, +0.30R, PF 1.65. Re-check with `backtest.py --compare` (or the
 Backtest workflow, "compare" ticked) before changing them.
 
+### Daily open + EMA50 rejection (15m, off by default)
+
+`scan.reject_setup`: on 15m candles the price wicks through the daily open
+(00:00 UTC) with the 15m EMA50 nearby and closes back on the other side.
+Config `dailyopen` (`on`, `trend_tf`, `macd`, `rsi`, `near_atr`); the watcher
+checks it with `--every-15m`. Backtest (Dec 2026, 12000 x 15m, 14 markets):
+best variant trend 4h + MACD + RSI, 43% hits, +0.00R, so it stays off.
+Re-test: Backtest workflow with "reject" ticked, bars 12000.
+
 ## Gold and silver (XAU, XAG)
 
 Bitunix lists `XAUUSDT` and `XAGUSDT` (they follow the real metals market)
