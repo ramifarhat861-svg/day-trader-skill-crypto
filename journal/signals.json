@@ -395,7 +395,10 @@
    "bar_t": 1797346800000,
    "interval": "1h",
    "sent_at": "2026-12-15T16:38+00:00",
-   "status": "open"
+   "status": "time",
+   "exit": 61.518,
+   "r": 0.067,
+   "bars_held": 24
   },
   {
    "id": "ETHUSDT|pullback|short|1797354000000",
@@ -453,7 +456,10 @@
    "bar_t": 1797375600000,
    "interval": "1h",
    "sent_at": "2026-12-16T00:14+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 3631.08,
+   "r": 1.872,
+   "bars_held": 16
   },
   {
    "id": "ETHUSDT|pullback|short|1797379200000",
@@ -466,7 +472,10 @@
    "bar_t": 1797379200000,
    "interval": "1h",
    "sent_at": "2026-12-16T01:59+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 1315.46,
+   "r": 1.955,
+   "bars_held": 15
   },
   {
    "id": "LINKUSDT|pullback|short|1797379200000",
@@ -518,7 +527,10 @@
    "bar_t": 1797386400000,
    "interval": "1h",
    "sent_at": "2026-12-16T03:41+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 53.5931,
+   "r": 1.935,
+   "bars_held": 13
   },
   {
    "id": "XRPUSDT|pullback|short|1797386400000",
@@ -544,7 +556,10 @@
    "bar_t": 1797386400000,
    "interval": "1h",
    "sent_at": "2026-12-16T03:41+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 0.0428169,
+   "r": 1.944,
+   "bars_held": 13
   },
   {
    "id": "ETHUSDT|pullback|short|1797397200000",
@@ -631,7 +646,10 @@
    "bar_t": 1797404400000,
    "interval": "1h",
    "sent_at": "2026-12-16T08:56+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 0.720314,
+   "r": 1.926,
+   "bars_held": 8
   },
   {
    "id": "LINKUSDT|pullback|short|1797408000000",
