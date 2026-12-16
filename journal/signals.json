@@ -782,6 +782,19 @@
    "interval": "1h",
    "sent_at": "2026-12-16T15:41+00:00",
    "status": "open"
+  },
+  {
+   "id": "HYPEUSDT|pullback|long|1797451200000",
+   "symbol": "HYPEUSDT",
+   "setup": "pullback",
+   "side": "long",
+   "entry": 63.031,
+   "stop": 60.7164,
+   "target": 67.6603,
+   "bar_t": 1797451200000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T21:39+00:00",
+   "status": "open"
   }
  ],
  "reviews": 2
