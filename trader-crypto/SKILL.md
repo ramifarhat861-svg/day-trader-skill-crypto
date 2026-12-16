@@ -63,6 +63,22 @@ python3 "$S/bitunix.py" ticker BTCUSDT                 # live price, 24h change 
 # browser_scan.js: the same scan + size in a Chrome tab, for scheduled notifications
 ```
 
+## Entry filters: never against the trend
+
+Every setup (scan, watcher, browser scan, backtest) must pass config
+`entry_filters`, the user's TradingView indicators rebuilt:
+
+- `trend_tf` "4h": long only when 4h EMA20 > EMA50 and close > EMA50, short only
+  in the mirror case. Never against the trend.
+- `macd`: the MACD histogram (12/26/9) turns with the trade on the last candle.
+- `rsi`: no long at RSI >= 70, no short at RSI <= 30.
+- `fvg`: the last candle retests an unfilled fair value gap of the trade's direction.
+- `w200`: long above, short below the 200-week average (skipped if a coin has under 200 weeks).
+
+Backtest (Dec 2026, 3000 x 1h, 14 markets): no filter 36% hits, -0.12R a signal;
+all five 52%, +0.30R, PF 1.65. Re-check with `backtest.py --compare` (or the
+Backtest workflow, "compare" ticked) before changing them.
+
 ## Gold and silver (XAU, XAG)
 
 Bitunix lists `XAUUSDT` and `XAGUSDT` (they follow the real metals market)

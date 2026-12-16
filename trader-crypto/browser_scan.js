@@ -21,6 +21,9 @@
 //   bars      {SYMBOL: [...]}  offline candles (tests); tickers: offline tickers
 //   freshOnly true          report a setup only on the candle where it first appears,
 //                           so an hourly check does not repeat yesterday's pullback
+//   filters   {trend_tf:"4h", macd:true, rsi:true, fvg:true, w200:true}   entry filters as in
+//                           scan.py check_filters (config "entry_filters"): never against the trend
+//   weekly    {SYMBOL: [...]}  offline weekly candles (tests)
 async function traderScan(opts) {
   opts = opts || {};
   const BASE = "https://fapi.bitunix.com/api/v1/futures/market";
@@ -37,6 +40,9 @@ async function traderScan(opts) {
   const now = opts.now ? new Date(opts.now) : new Date();
   const interval = opts.interval || "1h";
   const lookback = opts.lookback || 48;
+  const F = Object.assign({ trend_tf: "4h", macd: true, rsi: true, fvg: true, w200: true }, opts.filters || {});
+  if (!F.trend_tf || F.trend_tf === "off") F.trend_tf = null;
+  const MIN = { "1h": 60, "2h": 120, "4h": 240, "8h": 480, "1d": 1440 };
 
   const parts = (d, tz) => {
     const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour12: false, weekday: "short",
@@ -82,6 +88,67 @@ async function traderScan(opts) {
     for (let i = n + 1; i < c.length; i++) { const d = c[i] - c[i - 1]; ag = (ag * (n - 1) + Math.max(d, 0)) / n; al = (al * (n - 1) + Math.max(-d, 0)) / n; }
     return al === 0 ? 100 : 100 - 100 / (1 + ag / al);
   };
+  // entry filters, the same as scan.py
+  const resample = (b, minutes, base) => {
+    const ms = minutes * 60000, bms = base * 60000, out = [];
+    for (const x of b) {
+      const k = Math.floor(x.t / ms) * ms, o = out[out.length - 1];
+      if (o && o.t === k) { o.h = Math.max(o.h, x.h); o.l = Math.min(o.l, x.l); o.c = x.c; o.end = x.t + bms; }
+      else out.push({ t: k, h: x.h, l: x.l, c: x.c, end: x.t + bms });
+    }
+    if (out.length && out[out.length - 1].end < out[out.length - 1].t + ms) out.pop();
+    return out;
+  };
+  const trendOf = (b) => {
+    const hb = resample(b, MIN[F.trend_tf], MIN[interval]);
+    if (hb.length < 60) return "unknown";
+    const c = hb.map((x) => x.c), f = ema(c, 20).pop(), s = ema(c, 50).pop(), last = c[c.length - 1];
+    return f > s && last > s ? "up" : f < s && last < s ? "down" : "flat";
+  };
+  const macdHist = (c) => { const e12 = ema(c, 12), e26 = ema(c, 26), m = e12.map((x, i) => x - e26[i]), sg = ema(m, 9); return m.map((x, i) => x - sg[i]); };
+  const fvgRetest = (b, side, look = 24) => {
+    const last = b[b.length - 1], start = Math.max(2, b.length - 1 - look);
+    for (let j = b.length - 2; j >= start; j--) {
+      const a = b[j - 2], c = b[j], between = b.slice(j + 1, -1);
+      if (side === "long" && a.h < c.l) {
+        const lo = a.h, hi = c.l;
+        if (between.some((x) => x.l < lo)) continue;
+        if (last.l <= hi && last.c > lo) return true;
+      }
+      if (side === "short" && a.l > c.h) {
+        const lo = c.h, hi = a.l;
+        if (between.some((x) => x.h > hi)) continue;
+        if (last.h >= lo && last.c < hi) return true;
+      }
+    }
+    return false;
+  };
+  const week200 = (w, closeMs) => {
+    if (!w) return null;
+    const done = w.filter((x) => x.t + 7 * 86400000 <= closeMs).map((x) => x.c);
+    return done.length >= 200 ? done.slice(-200).reduce((a, x) => a + x, 0) / 200 : null;
+  };
+  const filterFails = (side, sb, hist, weekly) => {
+    const bad = [], c = sb.map((x) => x.c);
+    if (F.trend_tf) { const t = trendOf(hist); if (!((side === "long" && t === "up") || (side === "short" && t === "down"))) bad.push(`gegen den ${F.trend_tf}-Trend (${t})`); }
+    if (F.macd) { const h = macdHist(c); if (!((side === "long" && h[h.length - 1] > h[h.length - 2]) || (side === "short" && h[h.length - 1] < h[h.length - 2]))) bad.push("MACD dreht nicht mit"); }
+    if (F.rsi) { const r = rsi(c); if (r === null || (side === "long" && r >= 70) || (side === "short" && r <= 30)) bad.push("RSI ausgereizt"); }
+    if (F.fvg && !fvgRetest(sb, side)) bad.push("kein FVG-Retest");
+    if (F.w200) { const w = week200(weekly, sb[sb.length - 1].t + MIN[interval] * 60000); if (w !== null && ((side === "long" && c[c.length - 1] < w) || (side === "short" && c[c.length - 1] > w))) bad.push("falsche Seite der 200-Wochen-Linie"); }
+    return bad;
+  };
+  const toBars = (raw) => raw.map((r) => ({ t: +r.time, o: +r.open, h: +r.high, l: +r.low, c: +r.close, v: +(r.quoteVol || 0) })).sort((x, y) => x.t - y.t);
+  const candles = async (sym, iv, n) => {   // pages back 200 at a time, like bitunix.klines
+    let out = [], end = null;
+    while (out.length < n) {
+      const page = toBars(await get(`/kline?symbol=${sym}&interval=${iv}&limit=200` + (end ? `&endTime=${end}` : "")));
+      if (!page.length) break;
+      out = page.concat(out.filter((x) => x.t > page[page.length - 1].t));
+      end = page[0].t;
+      if (page.length < 200) break;
+    }
+    return out.slice(-n);
+  };
   const dp = (px) => Math.max(2, 6 - Math.ceil(Math.log10(px)));
   const round = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
 
@@ -100,10 +167,16 @@ async function traderScan(opts) {
     const cls = METALS.includes(sym) ? "metals" : "crypto";
     const P = PROFILE[cls];
     try {
-      let raw = opts.bars ? opts.bars[sym] : await get(`/kline?symbol=${sym}&interval=${interval}&limit=200`);
-      if (!raw) { errors[sym] = "no candles"; continue; }
-      let b = raw.map((r) => ({ t: +r.time, o: +r.open, h: +r.high, l: +r.low, c: +r.close, v: +(r.quoteVol || 0) }))
-        .sort((x, y) => x.t - y.t).filter((x) => marketOpen(sym, new Date(x.t)));
+      const need = F.trend_tf ? 1000 : 200;
+      let all = opts.bars ? (opts.bars[sym] ? toBars(opts.bars[sym]).slice(-need) : null) : await candles(sym, interval, need);
+      if (!all || !all.length) { errors[sym] = "no candles"; continue; }
+      const hist = all.filter((x) => marketOpen(sym, new Date(x.t)));
+      let b = hist.slice(-200);
+      let weekly = null;
+      if (F.w200) {
+        try { weekly = opts.bars ? (opts.weekly && opts.weekly[sym] ? toBars(opts.weekly[sym]) : null) : await candles(sym, "1w", 210); }
+        catch (e) { weekly = null; }
+      }
       if (b.length < Math.max(lookback + 2, 60)) { skipped[sym] = "zu wenige Kerzen"; continue; }
       const setupsAt = (bb) => {
         const closes = bb.map((x) => x.c), last = bb[bb.length - 1], prev = bb.slice(0, -1);
@@ -123,6 +196,7 @@ async function traderScan(opts) {
       const before = freshOnly ? setupsAt(b.slice(0, -1)).found.map((f) => f[0] + f[1]) : [];
       for (const [setup, side, why] of found) {
         if (before.includes(setup + side)) continue;   // already there one candle ago
+        if (filterFails(side, b, hist, weekly).length) continue;   // against the trend or not confirmed
         const w = b.slice(-10), entry = last.c, d = dp(entry);
         const stop = round(side === "long" ? Math.min(...w.map((x) => x.l)) - 0.2 * a : Math.max(...w.map((x) => x.h)) + 0.2 * a, d);
         const risk = Math.abs(entry - stop), target = round(side === "long" ? entry + 2 * risk : entry - 2 * risk, d);

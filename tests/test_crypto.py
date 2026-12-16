@@ -28,6 +28,8 @@ import alerts as al  # noqa: E402
 import news as nw  # noqa: E402
 
 CFG = bx.load_config(os.path.join(OFF, "does-not-exist.json"))
+RAW = dict(CFG, entry_filters={"trend_tf": None})   # the setups alone, no entry filters
+NOFILTER_JS = {"trend_tf": "off", "macd": False, "rsi": False, "fvg": False, "w200": False}
 TZ = bx.zone("Europe/Zurich")
 
 
@@ -265,7 +267,7 @@ class Workflow(unittest.TestCase):
 
 class Scanner(unittest.TestCase):
     def test_breakout_found(self):
-        hits, errors = sc.scan(["BTCUSDT"], "1h", 48)
+        hits, errors = sc.scan(["BTCUSDT"], "1h", 48, cfg=RAW)
         self.assertFalse(errors)
         self.assertIn(("BTCUSDT", "breakout", "long"), [(h["symbol"], h["setup"], h["side"]) for h in hits])
 
@@ -294,6 +296,82 @@ class News(unittest.TestCase):
         self.assertIn("Gold heads for weekly loss amid hawkish Fed outlook", titles)
         self.assertIn("US Dollar rally takes a breather", titles)       # the dollar moves gold
         self.assertNotIn("Euro eyes seventh weekly loss", titles)
+
+
+
+class EntryFilters(unittest.TestCase):
+    """Never against the trend; MACD, RSI, FVG and 200-week confirmations (the user's TradingView indicators)."""
+
+    def bars(self, closes, start=0):
+        return [{"t": start + i * 3600000, "o": c, "h": c * 1.001, "l": c * 0.999, "c": c, "v": 1.0}
+                for i, c in enumerate(closes)]
+
+    def test_trend_up_down_unknown(self):
+        up = self.bars([100 + i * 0.1 for i in range(400)])
+        down = self.bars([200 - i * 0.1 for i in range(400)])
+        self.assertEqual(sc.trend(up, "4h"), "up")
+        self.assertEqual(sc.trend(down, "4h"), "down")
+        self.assertEqual(sc.trend(up[:100], "4h"), "unknown")
+
+    def test_never_against_the_trend(self):
+        down = self.bars([200 - i * 0.1 for i in range(400)])
+        f = {"trend_tf": "4h"}
+        self.assertTrue(sc.check_filters("long", down[-200:], down, f))
+        self.assertEqual(sc.check_filters("short", down[-200:], down, f), [])
+
+    def test_resample_drops_the_forming_candle(self):
+        b = self.bars([1.0] * 10)               # 10 hours from 00:00: two full 4h candles, one forming
+        self.assertEqual(len(sc.resample(b, 240)), 2)
+
+    def test_fvg_retest(self):
+        b = self.bars([100.0] * 30)
+        b[-5] = {"t": b[-5]["t"], "o": 100, "h": 101, "l": 99, "c": 100.5, "v": 1}
+        b[-3] = {"t": b[-3]["t"], "o": 103, "h": 104, "l": 102, "c": 103.5, "v": 1}   # gap 101-102 up
+        b[-2] = {"t": b[-2]["t"], "o": 103.5, "h": 104, "l": 102.5, "c": 103, "v": 1}
+        b[-1] = {"t": b[-1]["t"], "o": 103, "h": 103, "l": 101.5, "c": 102.6, "v": 1}  # dips in, holds
+        self.assertTrue(sc.fvg_retest(b, "long"))
+        self.assertFalse(sc.fvg_retest(b, "short"))
+
+    def test_week200_needs_200_closed_weeks(self):
+        w = [{"t": i * sc.WEEK_MS, "c": 10.0} for i in range(201)]
+        self.assertEqual(sc.week200(w, 201 * sc.WEEK_MS), 10.0)
+        self.assertIsNone(sc.week200(w[:150], 201 * sc.WEEK_MS))
+
+    def test_config_switches_filters_on(self):
+        f = sc.filters_from(CFG)
+        self.assertEqual(f["trend_tf"], "4h")
+        self.assertTrue(all(f[k] for k in ("macd", "rsi", "fvg", "w200")))
+        self.assertIsNone(sc.filters_from(RAW)["trend_tf"])
+
+    def test_js_filters_agree_with_python(self):
+        import shutil as sh
+        import subprocess
+        node = sh.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        syms = ["BTCUSDT", "ETHUSDT", "RENDERUSDT", "XAUUSDT"]
+        for f in ({"trend_tf": "4h"}, {"trend_tf": "4h", "macd": True, "rsi": True},
+                  {"trend_tf": "2h", "fvg": True}):
+            js_f = dict(NOFILTER_JS, **f)
+            js = ("const zlib=require('zlib'),fs=require('fs');"
+                  "const {traderScan}=require(%r);const F=%r;const bars={};"
+                  "for(const s of %s)bars[s]=JSON.parse(zlib.gunzipSync(fs.readFileSync(F+'/kline-'+s+'-1h.json.gz'))).data;"
+                  "const tickers=JSON.parse(fs.readFileSync(F+'/tickers.json')).data;"
+                  "traderScan({bars,tickers,freshOnly:false,now:'2026-12-14T09:00:00Z',filters:%s})"
+                  ".then(r=>console.log(JSON.stringify(r.hits.map(h=>[h.symbol,h.setup,h.side]))));"
+                  % (os.path.join(CRYPTO, "browser_scan.js"), OFF, json.dumps(syms), json.dumps(js_f)))
+            out = subprocess.run([node, "-e", js], capture_output=True, text=True, timeout=60)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            py_f = dict(sc.FILTER_DEFAULTS, **f)
+            py, _ = sc.scan(syms, "1h", 48, cfg=dict(CFG, entry_filters=py_f))
+            self.assertEqual(sorted(map(tuple, json.loads(out.stdout))),
+                             sorted((h["symbol"], h["setup"], h["side"]) for h in py if h["setup"] != "stretched"), f)
+
+    def test_compare_runs(self):
+        import backtest as bt
+        text = bt.compare(["BTCUSDT"], CFG, 1000, "1h", 0.5, start=400)
+        self.assertIn("ohne Filter", text)
+        self.assertIn("Trend 4h + MACD + RSI", text)
 
 
 if __name__ == "__main__":
@@ -372,7 +450,7 @@ class Gold(unittest.TestCase):
         self.assertEqual(r["verdict"], "PASS", r["blocks"])   # a BTC long does not stack with a gold long
 
     def test_scanner_metals_only(self):
-        hits, errors = sc.scan(["XAUUSDT"], "1h", 48)
+        hits, errors = sc.scan(["XAUUSDT"], "1h", 48, cfg=RAW)
         self.assertFalse(errors)
 
     def test_replay_on_session_candles(self):
@@ -405,13 +483,14 @@ class BrowserScan(unittest.TestCase):
         return json.loads(out.stdout)
 
     def test_same_setups_as_python(self):
-        r = self.run_js({"freshOnly": False, "now": "2026-12-14T09:00:00Z"})
+        r = self.run_js({"freshOnly": False, "now": "2026-12-14T09:00:00Z", "filters": NOFILTER_JS})
         js = sorted((h["symbol"], h["setup"], h["side"]) for h in r["hits"])
-        py, _ = sc.scan(["BTCUSDT", "ETHUSDT", "RENDERUSDT", "XAUUSDT"], "1h", 48)
+        self.assertTrue(js)
+        py, _ = sc.scan(["BTCUSDT", "ETHUSDT", "RENDERUSDT", "XAUUSDT"], "1h", 48, cfg=RAW)
         self.assertEqual(js, sorted((h["symbol"], h["setup"], h["side"]) for h in py if h["setup"] != "stretched"))
 
     def test_same_size_as_python(self):
-        r = self.run_js({"freshOnly": False, "now": "2026-12-14T09:00:00Z"})
+        r = self.run_js({"freshOnly": False, "now": "2026-12-14T09:00:00Z", "filters": NOFILTER_JS})
         for h in r["hits"]:
             t = sz.size({"symbol": h["symbol"], "side": h["side"], "entry": h["entry"], "stop": h["stop"],
                          "target": h["target"], "reward_risk": 2}, CFG, account=1000)
@@ -419,11 +498,12 @@ class BrowserScan(unittest.TestCase):
             self.assertAlmostEqual(h["max_loss_usdt"], t["max_loss_usdt"], places=1)
 
     def test_fresh_only_and_time_rules(self):
-        r = self.run_js({"now": "2026-12-14T09:00:00Z"})
+        r = self.run_js({"now": "2026-12-14T09:00:00Z", "filters": NOFILTER_JS})
         self.assertNotIn("RENDERUSDT", [h["symbol"] for h in r["hits"]])   # pullback already there an hour ago
-        r = self.run_js({"freshOnly": False, "now": "2026-12-14T13:00:00Z"})  # 14:00 Zurich
+        r = self.run_js({"freshOnly": False, "now": "2026-12-14T13:00:00Z", "filters": NOFILTER_JS})  # 14:00 Zurich
         self.assertTrue(all(h["allowed_now"] for h in r["hits"] if h["asset_class"] == "crypto"))   # no block
-        r = self.run_js({"freshOnly": False, "now": "2026-12-14T13:00:00Z", "cryptoBlocked": ["12:00-18:00"]})
+        r = self.run_js({"freshOnly": False, "now": "2026-12-14T13:00:00Z", "cryptoBlocked": ["12:00-18:00"],
+                         "filters": NOFILTER_JS})
         self.assertTrue(all(not h["allowed_now"] for h in r["hits"] if h["asset_class"] == "crypto"))
 
 
@@ -439,7 +519,7 @@ class Watch(unittest.TestCase):
         return datetime.datetime.fromisoformat(text).replace(tzinfo=datetime.timezone.utc)
 
     def test_same_hits_and_sizes_as_the_tools(self):
-        r = self.wt.watch(self.syms, CFG, now=self.utc("2026-12-14T09:00"), fresh_only=False)
+        r = self.wt.watch(self.syms, RAW, now=self.utc("2026-12-14T09:00"), fresh_only=False)
         self.assertEqual(sorted((h["symbol"], h["setup"], h["side"]) for h in r["hits"]),
                          [("BTCUSDT", "breakout", "long"), ("ETHUSDT", "pullback", "short"),
                           ("RENDERUSDT", "pullback", "long")])
@@ -448,14 +528,14 @@ class Watch(unittest.TestCase):
             self.assertTrue(h["allowed_now"], h)
 
     def test_fresh_only_drops_old_setups(self):
-        r = self.wt.watch(self.syms, CFG, now=self.utc("2026-12-14T09:00"))
+        r = self.wt.watch(self.syms, RAW, now=self.utc("2026-12-14T09:00"))
         self.assertNotIn("RENDERUSDT", [h["symbol"] for h in r["hits"]])
 
     def test_gold_closed_and_message(self):
-        r = self.wt.watch(["XAUUSDT"], CFG, now=self.utc("2026-12-12T12:00"), fresh_only=False)
+        r = self.wt.watch(["XAUUSDT"], RAW, now=self.utc("2026-12-12T12:00"), fresh_only=False)
         self.assertTrue(all(not h["allowed_now"] for h in r["hits"]))
         self.assertEqual(self.wt.message(r), (None, None))
-        r = self.wt.watch(self.syms, CFG, now=self.utc("2026-12-14T09:00"), fresh_only=False)
+        r = self.wt.watch(self.syms, RAW, now=self.utc("2026-12-14T09:00"), fresh_only=False)
         title, body = self.wt.message(r)
         self.assertTrue(title.startswith("Einstieg: "))
         self.assertIn("Risiko 10 USDT", body)
@@ -547,7 +627,7 @@ class Track(unittest.TestCase):
 class Backtest(unittest.TestCase):
     def test_runs_walk_forward_on_fixtures(self):
         import backtest as bt
-        sig, errors = bt.run(["BTCUSDT", "XAUUSDT"], CFG, bars_n=1000)
+        sig, errors = bt.run(["BTCUSDT", "XAUUSDT"], RAW, bars_n=1000)
         self.assertFalse(errors)
         self.assertGreater(len(sig), 10)
         self.assertTrue(all(s["status"] in ("target", "stop", "time") for s in sig))

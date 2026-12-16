@@ -61,12 +61,12 @@ def setups(bars, lookback=48):
 SETUP_BARS = 200        # the setups see the last 200 candles, as before
 HISTORY_BARS = 1000     # enough 1h candles for a 4h/8h trend (EMA50 needs ~60 of them)
 WEEK_MS = 7 * 86400000
-FILTER_DEFAULTS = {"trend_tf": "4h", "macd": False, "rsi": False, "fvg": False, "w200": False}
+FILTER_DEFAULTS = {"trend_tf": "4h", "macd": False, "rsi": False, "fvg": False, "w200": False}   # off unless config says
 
 
 def filters_from(cfg):
     f = dict(FILTER_DEFAULTS)
-    f.update((cfg or {}).get("entry_filters") or {})
+    f.update({k: v for k, v in ((cfg or {}).get("entry_filters") or {}).items() if not k.startswith("_")})
     if str(f.get("trend_tf") or "").lower() in ("", "off", "none", "false"):
         f["trend_tf"] = None
     return f

@@ -28,6 +28,14 @@
   "blocked_symbols": [],
   "allow_long": true,
   "allow_short": true,
+  "entry_filters": {
+    "_why": "Backtest 3000 x 1h, 14 Bitunix-Märkte (Dez 2026): alle fünf zusammen 52% Treffer, +0.30R pro Signal, PF 1.65; ohne Filter 36%, -0.12R. Nie gegen den Trend.",
+    "trend_tf": "4h",
+    "macd": true,
+    "rsi": true,
+    "fvg": true,
+    "w200": true
+  },
   "profiles": {
     "crypto": {},
     "metals": {
