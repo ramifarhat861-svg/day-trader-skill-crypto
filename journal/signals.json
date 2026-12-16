@@ -438,6 +438,19 @@
    "interval": "1h",
    "sent_at": "2026-12-15T22:16+00:00",
    "status": "open"
+  },
+  {
+   "id": "XAUUSDT|pullback|short|1797375600000",
+   "symbol": "XAUUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 3700.74,
+   "stop": 3735.57,
+   "target": 3631.08,
+   "bar_t": 1797375600000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T00:14+00:00",
+   "status": "open"
   }
  ],
  "reviews": 1
