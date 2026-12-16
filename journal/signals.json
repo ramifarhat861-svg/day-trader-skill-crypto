@@ -501,7 +501,10 @@
    "bar_t": 1797386400000,
    "interval": "1h",
    "sent_at": "2026-12-16T03:41+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 42545.97,
+   "r": 1.953,
+   "bars_held": 14
   },
   {
    "id": "XAUUSDT|pullback|short|1797386400000",
@@ -617,7 +620,10 @@
    "bar_t": 1797400800000,
    "interval": "1h",
    "sent_at": "2026-12-16T07:57+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 61.0487,
+   "r": -1.041,
+   "bars_held": 10
   },
   {
    "id": "SOLUSDT|pullback|short|1797404400000",
@@ -688,7 +694,10 @@
    "bar_t": 1797418800000,
    "interval": "1h",
    "sent_at": "2026-12-16T12:52+00:00",
-   "status": "open"
+   "status": "target",
+   "exit": 53.328,
+   "r": 1.933,
+   "bars_held": 5
   },
   {
    "id": "HYPEUSDT|pullback|long|1797422400000",
