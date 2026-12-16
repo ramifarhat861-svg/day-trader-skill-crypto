@@ -677,6 +677,35 @@
    "bar_t": 1797422400000,
    "interval": "1h",
    "sent_at": "2026-12-16T13:56+00:00",
+   "status": "stop",
+   "exit": 62.1135,
+   "r": -1.059,
+   "bars_held": 1
+  },
+  {
+   "id": "XAUUSDT|breakdown|short|1797426000000",
+   "symbol": "XAUUSDT",
+   "setup": "breakdown",
+   "side": "short",
+   "entry": 3648.32,
+   "stop": 3704.04,
+   "target": 3536.87,
+   "bar_t": 1797426000000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T14:51+00:00",
+   "status": "open"
+  },
+  {
+   "id": "LINKUSDT|pullback|short|1797426000000",
+   "symbol": "LINKUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 6.938,
+   "stop": 7.09764,
+   "target": 6.61871,
+   "bar_t": 1797426000000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T14:51+00:00",
    "status": "open"
   }
  ],
