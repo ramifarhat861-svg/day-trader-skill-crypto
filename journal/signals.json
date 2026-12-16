@@ -477,6 +477,71 @@
    "interval": "1h",
    "sent_at": "2026-12-16T01:59+00:00",
    "status": "open"
+  },
+  {
+   "id": "BTCUSDT|pullback|short|1797386400000",
+   "symbol": "BTCUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 44820.8,
+   "stop": 45958.21,
+   "target": 42545.97,
+   "bar_t": 1797386400000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T03:41+00:00",
+   "status": "open"
+  },
+  {
+   "id": "XAUUSDT|pullback|short|1797386400000",
+   "symbol": "XAUUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 3694.8,
+   "stop": 3735.99,
+   "target": 3612.43,
+   "bar_t": 1797386400000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T03:41+00:00",
+   "status": "open"
+  },
+  {
+   "id": "SOLUSDT|pullback|short|1797386400000",
+   "symbol": "SOLUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 55.64,
+   "stop": 56.6634,
+   "target": 53.5931,
+   "bar_t": 1797386400000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T03:41+00:00",
+   "status": "open"
+  },
+  {
+   "id": "XRPUSDT|pullback|short|1797386400000",
+   "symbol": "XRPUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 0.7447,
+   "stop": 0.762116,
+   "target": 0.709869,
+   "bar_t": 1797386400000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T03:41+00:00",
+   "status": "open"
+  },
+  {
+   "id": "DOGEUSDT|pullback|short|1797386400000",
+   "symbol": "DOGEUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 0.04474,
+   "stop": 0.0457016,
+   "target": 0.0428169,
+   "bar_t": 1797386400000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T03:41+00:00",
+   "status": "open"
   }
  ],
  "reviews": 1
