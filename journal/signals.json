@@ -639,6 +639,19 @@
    "interval": "1h",
    "sent_at": "2026-12-16T09:52+00:00",
    "status": "open"
+  },
+  {
+   "id": "LINKUSDT|pullback|short|1797415200000",
+   "symbol": "LINKUSDT",
+   "setup": "pullback",
+   "side": "short",
+   "entry": 6.958,
+   "stop": 7.0987,
+   "target": 6.6766,
+   "bar_t": 1797415200000,
+   "interval": "1h",
+   "sent_at": "2026-12-16T11:45+00:00",
+   "status": "open"
   }
  ],
  "reviews": 1
