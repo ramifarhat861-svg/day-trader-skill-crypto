@@ -27,7 +27,7 @@ import urllib.request
 BASE = "https://fapi.bitunix.com"
 UA = "trader-crypto/1.0 (+https://github.com/Jakeschincariol/day-trader-skill)"
 INTERVALS = {"1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "2h": 120, "4h": 240,
-             "6h": 360, "8h": 480, "12h": 720, "1d": 1440}
+             "6h": 360, "8h": 480, "12h": 720, "1d": 1440, "1w": 10080}
 MAX_PER_CALL = 200
 PAUSE = 0.15            # stays well under 10 requests a second
 

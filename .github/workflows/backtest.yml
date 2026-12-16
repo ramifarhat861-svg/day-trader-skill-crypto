@@ -14,6 +14,10 @@ on:
       risk_pct:
         description: "risk per trade in %"
         default: "0.5"
+      compare:
+        description: "compare the entry filters (trend, MACD, RSI, FVG, 200W) side by side"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,7 +37,9 @@ jobs:
           BARS: ${{ inputs.bars }}
           SYMBOLS: ${{ inputs.symbols }}
           RISK: ${{ inputs.risk_pct }}
+          COMPARE: ${{ inputs.compare }}
         run: |
           ARGS="--bars $BARS --risk-pct $RISK --md $GITHUB_STEP_SUMMARY"
           if [ -n "$SYMBOLS" ]; then ARGS="$ARGS --symbols $SYMBOLS"; fi
+          if [ "$COMPARE" = "true" ]; then ARGS="$ARGS --compare"; fi
           python3 backtest.py $ARGS

@@ -11,7 +11,9 @@ For each market (your list + established altcoins):
   1. closed 1h candles from Bitunix's public API (no account, no key),
      gold/silver: open-market candles only
   2. the scanner's setups (breakout, breakdown, pullback; no counter-trend),
-     only those that are NEW on the last candle, so hourly runs do not repeat
+     only those that are NEW on the last candle, so hourly runs do not repeat,
+     and only those that pass the entry filters: with the 4h trend, never
+     against it, plus the confirmations switched on in config "entry_filters"
   3. a plan: swing stop, 2R target (plan.py), and the size for your account:
      1% risk, leverage by liquidation (size.py)
   4. the time and market rules of its asset class (blocked hours, gold's
@@ -78,18 +80,22 @@ def watch(symbols, cfg, interval="1h", lookback=48, account=None, now=None, fres
     except bx.DataError as e:
         vols = {}
         print("Hinweis: Umsätze nicht geladen (%s)" % e, file=sys.stderr)
+    f = sc.filters_from(cfg)
     hits, errors = [], {}
     for sym in symbols:
         try:
-            bars = bx.session_bars(sym, bx.klines(sym, interval, 200))
+            history, weekly = sc.load_bars(sym, interval, f)
         except bx.DataError as e:
             errors[sym] = str(e)
             continue
+        bars = history[-sc.SETUP_BARS:]
         if len(bars) < max(lookback + 2, 60):
             continue
         found = fresh_setups(bars, lookback) if fresh_only else \
             [s for s in sc.setups(bars, lookback) if s[0] != "stretched"]
         for name, side, why in found:
+            if sc.check_filters(side, bars, history, f, interval, weekly):
+                continue        # against the trend or not confirmed: never sent
             try:
                 p = pl.make_plan(bars, side, cfg=cfg, symbol=sym, interval=interval)
                 t = sz.size(p, cfg, account)

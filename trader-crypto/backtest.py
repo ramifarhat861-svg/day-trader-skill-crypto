@@ -5,6 +5,7 @@
   python3 backtest.py --bars 3000 --symbols BTCUSDT,XAUUSDT --risk-pct 0.5
   python3 backtest.py --split 0.5                  # report the first and second half separately
   python3 backtest.py --md report.md               # also write markdown (GitHub job summary)
+  python3 backtest.py --compare --bars 3000        # every entry filter combination side by side
 
 Walk-forward, no peeking: at each closed candle it sees only the 200 candles
 up to it (what watch.py sees live), finds NEW setups, plans them (swing
@@ -30,8 +31,10 @@ import track as tr
 import watch as wt
 
 
-def run(symbols, cfg, bars_n=2000, interval="1h", lookback=48, horizon=24, fetch=None):
+def run(symbols, cfg, bars_n=2000, interval="1h", lookback=48, horizon=24, fetch=None, filters=None,
+        fetch_weekly=None, start=None):
     fetch = fetch or (lambda s: bx.klines(s, interval, bars_n))
+    f = filters if filters is not None else sc.filters_from(cfg)
     tz = bx.zone(cfg.get("timezone", "Europe/Zurich"))
     step = datetime.timedelta(minutes=bx.INTERVALS[interval])
     signals, errors = [], {}
@@ -41,11 +44,20 @@ def run(symbols, cfg, bars_n=2000, interval="1h", lookback=48, horizon=24, fetch
         except bx.DataError as e:
             errors[sym] = str(e)
             continue
+        weekly = None
+        if f.get("w200") and fetch_weekly:
+            try:
+                weekly = fetch_weekly(sym)
+            except bx.DataError:
+                weekly = None
         rules = bx.rules_for(cfg, sym)
         per_day = max(1, int(1440 / bx.INTERVALS[interval]))
-        for i in range(200, len(bars) - 1):
+        for i in range(max(200, start or 200), len(bars) - 1):
             win = bars[i - 199:i + 1]
             for name, side, why in wt.fresh_setups(win, lookback):
+                history = bars[max(0, i - sc.HISTORY_BARS + 1):i + 1]
+                if sc.check_filters(side, win, history, f, interval, weekly):
+                    continue
                 try:
                     p = pl.make_plan(win, side, cfg=cfg, symbol=sym, interval=interval)
                     t = sz.size(p, cfg)
@@ -62,6 +74,69 @@ def run(symbols, cfg, bars_n=2000, interval="1h", lookback=48, horizon=24, fetch
                                 "status": res[0], "r": res[2], "bars_held": res[3]})
     signals.sort(key=lambda s: s["t"])
     return signals, errors
+
+
+# filter combinations for --compare: what each of the user's indicators adds
+VARIANTS = [
+    ("ohne Filter", {"trend_tf": None}),
+    ("Trend 2h", {"trend_tf": "2h"}),
+    ("Trend 4h", {"trend_tf": "4h"}),
+    ("Trend 8h", {"trend_tf": "8h"}),
+    ("Trend 4h + MACD", {"trend_tf": "4h", "macd": True}),
+    ("Trend 4h + RSI", {"trend_tf": "4h", "rsi": True}),
+    ("Trend 4h + MACD + RSI", {"trend_tf": "4h", "macd": True, "rsi": True}),
+    ("Trend 4h + FVG", {"trend_tf": "4h", "fvg": True}),
+    ("Trend 4h + 200W", {"trend_tf": "4h", "w200": True}),
+    ("Trend 4h + MACD + RSI + 200W", {"trend_tf": "4h", "macd": True, "rsi": True, "w200": True}),
+    ("alle (Trend 4h, MACD, RSI, FVG, 200W)", {"trend_tf": "4h", "macd": True, "rsi": True, "fvg": True, "w200": True}),
+]
+
+
+def compare(symbols, cfg, bars_n, interval, risk_pct, start=1000):
+    cache, wcache = {}, {}
+
+    def fetch(s):
+        if s not in cache:
+            cache[s] = bx.klines(s, interval, bars_n)
+        return cache[s]
+
+    def fetch_weekly(s):
+        if s not in wcache:
+            wcache[s] = bx.klines(s, "1w", 210)
+        return wcache[s]
+    ms = bx.INTERVALS[interval] * 60000
+    lines = ["# Filter-Vergleich, %s-Kerzen, gleicher Zeitraum für alle (ab Kerze %d)" % (interval, start), "",
+             "| Variante | Signale | Treffer | Ø R | Summe R | PF | max DD | 1. Hälfte Ø R | 2. Hälfte Ø R | 1 Pos.: Signale, Treffer, Summe R |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    errors = {}
+    for title, over in VARIANTS:
+        f = dict(sc.FILTER_DEFAULTS)
+        f.update(over)
+        sig, err = run(symbols, cfg, bars_n, interval, fetch=fetch, filters=f, fetch_weekly=fetch_weekly, start=start)
+        errors.update(err)
+        st = tr.stats(sig)
+        if not st["n"]:
+            lines.append("| %s | 0 | | | | | | | | |" % title)
+            continue
+        k = len(sig) // 2
+        h1, h2 = tr.stats(sig[:k]), tr.stats(sig[k:])
+        one = tr.stats(one_at_a_time(sig, ms))
+        lines.append("| %s | %d | %.0f%% | %+.3f | %+.1f | %s | %.1f | %s | %s | %d, %.0f%%, %+.1f |" % (
+            title, st["n"], st["win_rate"], st["avg_r"], st["total_r"], st["profit_factor"],
+            max_drawdown([s["r"] for s in sig]),
+            "%+.3f" % h1["avg_r"] if h1["n"] else "-", "%+.3f" % h2["avg_r"] if h2["n"] else "-",
+            one["n"], one["win_rate"], one["total_r"]))
+        by = {}
+        for s in sig:
+            by.setdefault(s["side"], []).append(s)
+        lines.append("|  ↳ %s | | | | | | | | | |" % ", ".join(
+            "%s %d / %.0f%% / %+.1fR" % (k2, tr.stats(v)["n"], tr.stats(v)["win_rate"], tr.stats(v)["total_r"])
+            for k2, v in sorted(by.items())))
+    lines += ["", "Gewinnschwelle bei 2R-Ziel und Gebühren: etwa 35-40% Treffer. Ø R zählt, nicht die Trefferquote allein.",
+              "Risiko %.1f%% pro Trade. Simulation auf vergangenen Kerzen, keine Garantie. Keine Anlageberatung." % risk_pct]
+    if errors:
+        lines.append("Fehler: " + "; ".join("%s: %s" % kv for kv in errors.items()))
+    return "\n".join(lines)
 
 
 def one_at_a_time(signals, ms_per_bar):
@@ -123,14 +198,19 @@ def main(argv=None):
     ap.add_argument("--risk-pct", type=float, default=0.5)
     ap.add_argument("--split", type=float, default=0.5)
     ap.add_argument("--md")
+    ap.add_argument("--compare", action="store_true", help="compare the entry filter combinations on the same candles")
     a = ap.parse_args(argv)
     cfg = bx.load_config()
     cfg["risk_per_trade_pct"] = a.risk_pct
     syms = [bx.norm_symbol(s) for s in a.symbols.split(",")] if a.symbols else wt.DEFAULT_SYMBOLS + wt.MAJORS
-    signals, errors = run(syms, cfg, a.bars, a.interval)
-    text = report(signals, a.interval, a.risk_pct, a.split)
-    if errors:
-        text += "\n\nFehler: " + "; ".join("%s: %s" % kv for kv in errors.items())
+    if a.compare:
+        text = compare(syms, cfg, a.bars, a.interval, a.risk_pct)
+    else:
+        signals, errors = run(syms, cfg, a.bars, a.interval,
+                              fetch_weekly=lambda s: bx.klines(s, "1w", 210))
+        text = report(signals, a.interval, a.risk_pct, a.split)
+        if errors:
+            text += "\n\nFehler: " + "; ".join("%s: %s" % kv for kv in errors.items())
     print(text)
     if a.md:
         with open(a.md, "a", encoding="utf-8") as fh:

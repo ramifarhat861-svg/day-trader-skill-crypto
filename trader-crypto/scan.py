@@ -11,6 +11,8 @@ Setups (long and short, both directions are equal here):
   breakdown     close below the lowest low of the last --lookback candles, volume > 1.5x average
   pullback      trend (EMA20 vs EMA50) and price back within 0.5 ATR of EMA20, RSI 40-60
   stretched     RSI(14) under 30 or over 70: counter-trend, flagged as risky
+Entry filters (config "entry_filters"): only with the 4h trend, never against it;
+optional MACD, RSI, fair value gap retest, 200-week line (see check_filters).
 Markets under min_quote_vol_24h (config) are skipped: thin books slip.
 Each hit prints the plan.py command for the next step.
 """
@@ -49,15 +51,142 @@ def setups(bars, lookback=48):
     return out
 
 
-def scan(symbols, interval, lookback, pause=0.15):
+# ---------- entry filters (the user's TradingView indicators, rebuilt) ----------
+# Every setup must agree with the higher-timeframe trend: long only in an uptrend,
+# short only in a downtrend, never against it. Optional confirmations: MACD
+# momentum turning with the trade, RSI not stretched against it, a retest of a
+# fair value gap (FVG), and the side of the 200-week moving average.
+# Defaults live in config "entry_filters"; backtest.py --compare measures each.
+
+SETUP_BARS = 200        # the setups see the last 200 candles, as before
+HISTORY_BARS = 1000     # enough 1h candles for a 4h/8h trend (EMA50 needs ~60 of them)
+WEEK_MS = 7 * 86400000
+FILTER_DEFAULTS = {"trend_tf": "4h", "macd": False, "rsi": False, "fvg": False, "w200": False}
+
+
+def filters_from(cfg):
+    f = dict(FILTER_DEFAULTS)
+    f.update((cfg or {}).get("entry_filters") or {})
+    if str(f.get("trend_tf") or "").lower() in ("", "off", "none", "false"):
+        f["trend_tf"] = None
+    return f
+
+
+def resample(bars, minutes, base_minutes=60):
+    """Group closed base candles into higher-timeframe candles (UTC buckets); drops the bucket still forming."""
+    ms, bms = minutes * 60000, base_minutes * 60000
+    out = []
+    for b in bars:
+        k = b["t"] // ms * ms
+        if out and out[-1]["t"] == k:
+            o = out[-1]
+            o["h"], o["l"], o["c"], o["v"], o["end"] = max(o["h"], b["h"]), min(o["l"], b["l"]), b["c"], o["v"] + b["v"], b["t"] + bms
+        else:
+            out.append({"t": k, "o": b["o"], "h": b["h"], "l": b["l"], "c": b["c"], "v": b["v"], "end": b["t"] + bms})
+    if out and out[-1]["end"] < out[-1]["t"] + ms:
+        out.pop()
+    return out
+
+
+def trend(bars, tf, base_minutes=60, fast=20, slow=50):
+    """'up' (EMA20 > EMA50 and close > EMA50 on tf candles), 'down', 'flat', or 'unknown' (too little data)."""
+    hb = resample(bars, bx.INTERVALS[tf], base_minutes)
+    if len(hb) < slow + 10:
+        return "unknown"
+    closes = [b["c"] for b in hb]
+    f, s, c = bx.ema(closes, fast)[-1], bx.ema(closes, slow)[-1], closes[-1]
+    if f > s and c > s:
+        return "up"
+    if f < s and c < s:
+        return "down"
+    return "flat"
+
+
+def macd_hist(closes, fast=12, slow=26, signal=9):
+    m = [a - b for a, b in zip(bx.ema(closes, fast), bx.ema(closes, slow))]
+    return [a - b for a, b in zip(m, bx.ema(m, signal))]
+
+
+def fvg_retest(bars, side, look=24):
+    """True if the last candle dips into an unfilled fair value gap of the trade's direction and closes beyond it."""
+    last = bars[-1]
+    start = max(2, len(bars) - 1 - look)
+    for j in range(len(bars) - 2, start - 1, -1):
+        a, c = bars[j - 2], bars[j]
+        if side == "long" and a["h"] < c["l"]:
+            lo, hi = a["h"], c["l"]
+            if any(b["l"] < lo for b in bars[j + 1:-1]):      # filled before: gone
+                continue
+            if last["l"] <= hi and last["c"] > lo:
+                return True
+        if side == "short" and a["l"] > c["h"]:
+            lo, hi = c["h"], a["l"]
+            if any(b["h"] > hi for b in bars[j + 1:-1]):
+                continue
+            if last["h"] >= lo and last["c"] < hi:
+                return True
+    return False
+
+
+def week200(weekly, close_ms):
+    """200-week simple average from weeks closed before close_ms, or None if there are not 200."""
+    if not weekly:
+        return None
+    done = [b["c"] for b in weekly if b["t"] + WEEK_MS <= close_ms]
+    return sum(done[-200:]) / 200 if len(done) >= 200 else None
+
+
+def check_filters(side, setup_bars, history, f, interval="1h", weekly=None):
+    """Reasons this setup fails the entry filters ([] = passes). setup_bars: last 200 candles; history: up to 1000."""
+    bad = []
+    if f.get("trend_tf"):
+        t = trend(history, f["trend_tf"], bx.INTERVALS[interval])
+        if (side, t) not in (("long", "up"), ("short", "down")):
+            bad.append("gegen den %s-Trend (%s)" % (f["trend_tf"], t))
+    closes = [b["c"] for b in setup_bars]
+    if f.get("macd"):
+        h = macd_hist(closes)
+        if not ((side == "long" and h[-1] > h[-2]) or (side == "short" and h[-1] < h[-2])):
+            bad.append("MACD dreht nicht mit")
+    if f.get("rsi"):
+        r = bx.rsi(closes, 14)
+        if r is None or (side == "long" and r >= 70) or (side == "short" and r <= 30):
+            bad.append("RSI ausgereizt")
+    if f.get("fvg") and not fvg_retest(setup_bars, side):
+        bad.append("kein FVG-Retest")
+    if f.get("w200"):
+        w = week200(weekly, setup_bars[-1]["t"] + bx.INTERVALS[interval] * 60000)
+        if w is not None and ((side == "long" and closes[-1] < w) or (side == "short" and closes[-1] > w)):
+            bad.append("falsche Seite der 200-Wochen-Linie")
+    return bad
+
+
+def load_bars(symbol, interval, f):
+    """Candles for setups and filters, plus weekly candles if the 200-week filter is on."""
+    n = HISTORY_BARS if f.get("trend_tf") else SETUP_BARS
+    bars = bx.session_bars(symbol, bx.klines(symbol, interval, n))
+    weekly = None
+    if f.get("w200"):
+        try:
+            weekly = bx.klines(symbol, "1w", 210)
+        except bx.DataError:
+            weekly = None
+    return bars, weekly
+
+
+def scan(symbols, interval, lookback, pause=0.15, cfg=None):
+    f = filters_from(cfg or bx.load_config())
     hits, errors = [], {}
     for s in symbols:
         try:
-            bars = bx.session_bars(s, bx.klines(s, interval, 200))
+            history, weekly = load_bars(s, interval, f)
         except bx.DataError as e:
             errors[s] = str(e)
             continue
+        bars = history[-SETUP_BARS:]
         for name, side, why in setups(bars, lookback):
+            if check_filters(side, bars, history, f, interval, weekly):
+                continue
             hits.append({"symbol": s, "setup": name, "side": side, "why": why, "close": bars[-1]["c"],
                          "bar": bx.iso_ms(bars[-1]["t"]) + " UTC"})
         if not bx.offline_dir():
@@ -93,7 +222,7 @@ def main(argv=None):
                 syms += [s for s, _ in liquid[:a.top]]
             if a.asset in ("metals", "all"):
                 syms += [s for s in bx.METALS if s in tk and s not in cfg.get("blocked_symbols", [])]
-        hits, errors = scan(syms, iv, a.lookback)
+        hits, errors = scan(syms, iv, a.lookback, cfg=cfg)
     except bx.DataError as e:
         print("Fehler: %s" % e, file=sys.stderr)
         return 2
