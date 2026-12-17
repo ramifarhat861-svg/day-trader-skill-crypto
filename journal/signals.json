@@ -552,7 +552,10 @@
    "bar_t": 1797386400000,
    "interval": "1h",
    "sent_at": "2026-12-16T03:41+00:00",
-   "status": "open"
+   "status": "time",
+   "exit": 0.7403,
+   "r": 0.201,
+   "bars_held": 24
   },
   {
    "id": "DOGEUSDT|pullback|short|1797386400000",
@@ -674,7 +677,10 @@
    "bar_t": 1797408000000,
    "interval": "1h",
    "sent_at": "2026-12-16T09:52+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 7.09954,
+   "r": -1.063,
+   "bars_held": 18
   },
   {
    "id": "LINKUSDT|pullback|short|1797415200000",
@@ -687,7 +693,10 @@
    "bar_t": 1797415200000,
    "interval": "1h",
    "sent_at": "2026-12-16T11:45+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 7.0987,
+   "r": -1.059,
+   "bars_held": 16
   },
   {
    "id": "SOLUSDT|pullback|short|1797418800000",
@@ -745,7 +754,10 @@
    "bar_t": 1797426000000,
    "interval": "1h",
    "sent_at": "2026-12-16T14:51+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 7.09764,
+   "r": -1.052,
+   "bars_held": 13
   },
   {
    "id": "ETHUSDT|breakdown|short|1797429600000",
@@ -800,5 +812,5 @@
    "status": "open"
   }
  ],
- "reviews": 2
+ "reviews": 3
 }
