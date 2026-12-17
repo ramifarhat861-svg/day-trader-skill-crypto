@@ -776,7 +776,10 @@
    "bar_t": 1797429600000,
    "interval": "1h",
    "sent_at": "2026-12-16T15:41+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 1417.68,
+   "r": -1.02,
+   "bars_held": 20
   },
   {
    "id": "SOLUSDT|breakdown|short|1797429600000",
