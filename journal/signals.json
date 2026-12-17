@@ -747,7 +747,10 @@
    "bar_t": 1797426000000,
    "interval": "1h",
    "sent_at": "2026-12-16T14:51+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 3704.04,
+   "r": -1.079,
+   "bars_held": 23
   },
   {
    "id": "LINKUSDT|pullback|short|1797426000000",
