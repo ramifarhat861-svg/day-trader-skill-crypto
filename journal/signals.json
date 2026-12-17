@@ -523,7 +523,10 @@
    "bar_t": 1797386400000,
    "interval": "1h",
    "sent_at": "2026-12-16T03:41+00:00",
-   "status": "open"
+   "status": "time",
+   "exit": 3684.81,
+   "r": 0.135,
+   "bars_held": 24
   },
   {
    "id": "SOLUSDT|pullback|short|1797386400000",
@@ -616,7 +619,10 @@
    "bar_t": 1797397200000,
    "interval": "1h",
    "sent_at": "2026-12-16T06:54+00:00",
-   "status": "open"
+   "status": "stop",
+   "exit": 7.18506,
+   "r": -1.051,
+   "bars_held": 22
   },
   {
    "id": "HYPEUSDT|pullback|long|1797400800000",
